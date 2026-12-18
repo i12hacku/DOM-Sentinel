@@ -40,11 +40,27 @@
   <iframe id="billing" title="Billing" style="width:320px;height:80px;border:1px solid #ccc"
     srcdoc="<!-- internal: billing service at /internal/billing/v2 --><form method='POST' action='/pay'><input type='hidden' name='amount' value='10.00'><button>Pay</button></form>"></iframe>
 
+  <!-- Open-redirect hints: a redirect-style link and a login form carrying next=https://… -->
+  <p><a id="ssoLink" href="/redirect?url=https://partner.example.net/welcome">Continue to partner site</a></p>
+  <form id="ssoLogin" method="POST" action="/account/login?next=https://shop.example.com/after-login">
+    <input name="email" placeholder="email">
+    <input type="password" name="password" placeholder="password">
+    <input type="hidden" name="csrf_token" value="0f1e2d3c4b5a">
+    <button>Sign in</button>
+  </form>
+
+  <!-- postMessage: a sandboxed srcdoc frame has the opaque origin "null", so its messages are cross-origin -->
+  <iframe id="pmSender" title="Message sender" sandbox="allow-scripts" style="width:320px;height:40px;border:1px dashed #ccc"
+    srcdoc="<p>posting…</p><script>parent.postMessage('<img src=x onerror=alert(document.domain)>', '*'); parent.postMessage({ type: 'session', token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiJ9.c2lnbmF0dXJlc2ln' }, '*');</script>"></iframe>
+
   <!-- Single-page-app navigation without a reload -->
   <p>
     <button type="button" onclick="history.pushState({}, '', '/test/vulnerable-test-page.html/settings?q=hello')">Go to /settings (pushState)</button>
     <a href="#/profile">Go to #/profile (hash route)</a>
   </p>
+
+  <!-- API traffic for the Network tab (fetch + XMLHttpRequest, fired on load) -->
+  <p><button type="button" onclick="apiCalls()">Send the API calls again</button></p>
 
   <script>
     customElements.define("account-widget", class extends HTMLElement {
@@ -63,6 +79,25 @@
     if (q) document.getElementById("out").innerHTML = "You searched: " + q;
     window.addEventListener("message", function (e) { document.getElementById("out").innerHTML = e.data; });
     localStorage.setItem("auth_token", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlc2ln");
+  </script>
+  <script>
+    // Calls that trigger the "API traffic" rules. Resolved once, before any pushState route change.
+    // (Plain-HTTP-from-HTTPS and CORS rules need an HTTPS page / a CORS-enabled API; they are unit-tested.)
+    var API = new URL("api/", location.href).href;
+    function apiCalls() {
+      // Bearer token in a header, session ID and email in the query; the JSON body holds a client_secret.
+      fetch(API + "profile.json?session=" + "s3ss10n-0123456789" + "&email=alice%40example.test", {
+        headers: { Authorization: "Bearer " + localStorage.getItem("auth_token") }
+      }).then(function (r) { return r.json(); }).then(function (d) { console.log("profile loaded for", d.name); });
+      // XMLHttpRequest with an API key header and a password in the URL.
+      var x = new XMLHttpRequest();
+      x.open("GET", API + "profile.json?user=alice&password=" + "hunter2");
+      x.setRequestHeader("X-API-Key", "demo_" + "k3y_0123456789abcdef");
+      x.send();
+      // A failing call, to show error statuses.
+      fetch(API + "missing.json").catch(function () {});
+    }
+    apiCalls();
   </script>
 </body>
 </html>

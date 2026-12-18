@@ -17,7 +17,8 @@ const state = {
   triageOrigin: null,
   view: "open",
   openRows: new Set(),
-  diff: null
+  diff: null,
+  net: { entries: [], pageUrl: "", hook: true, loaded: false, open: new Set(), sig: "", timer: null }
 };
 
 // ---------- tiny helpers ----------
@@ -125,6 +126,8 @@ async function resolveTarget() {
     state.url = tab?.url || "";
   }
   setTarget(state.url);
+  resetNetwork();
+  refreshTraffic(true);
   await loadReport();
 }
 
@@ -155,6 +158,7 @@ async function scan() {
     const n = report.findings.length;
     setStatus(`Scanned in ${((performance.now() - t) / 1000).toFixed(1)}s. ${n} finding${n === 1 ? "" : "s"}.`);
     renderAll({ fresh: true });
+    refreshTraffic(true);
   } finally {
     document.body.classList.remove("scanning");
   }
@@ -443,7 +447,7 @@ function renderFindings() {
     list.replaceChildren(emptyState(
       "Scan this page to see its weak spots",
       "Scan page checks this tab and lists what it finds, worst first. Everything runs in your browser.",
-      ["Security headers and cookie flags", "Secrets and tokens in scripts, storage and comments", "Hidden forms, links and admin controls", "Reflected input and other DOM XSS hints", "Outdated libraries with known vulnerabilities"]
+      ["Security headers and cookie flags", "Secrets and tokens in scripts, storage and comments", "Tokens, keys and CORS problems in the page's API calls", "Hidden forms, links and admin controls", "Reflected input and other DOM XSS hints", "Outdated libraries with known vulnerabilities"]
     ));
     return;
   }
@@ -606,6 +610,7 @@ function renderRecon() {
     ["Forms, scripts, iframes", `${r.stats?.forms}, ${r.stats?.scripts}, ${r.stats?.iframes}`],
     ["Also scanned", r.roots ? `${r.roots.shadowRoots} shadow root${r.roots.shadowRoots === 1 ? "" : "s"}, ${r.roots.frames} same-origin frame${r.roots.frames === 1 ? "" : "s"}${r.roots.crossOriginFrames ? `. ${r.roots.crossOriginFrames} cross-origin frame${r.roots.crossOriginFrames === 1 ? " was" : "s were"} skipped (browsers block access).` : ""}` : "Main document only"],
     ["Console capture", r.consoleHook ? "On" : "Off. Reload the page to turn it on."],
+    ["API calls", r.traffic ? `${r.traffic.requests} captured, ${r.traffic.withBody} with a response body` : "Not captured"],
     ["Active checks", r.activeChecks ? "Included" : "Not run"]
   ])));
 
@@ -650,6 +655,169 @@ function renderRecon() {
   el.replaceChildren(...parts);
 }
 
+// ---------- network ----------
+// Requests come from the background worker (chrome.webRequest), already masked.
+// Everything from the page is rendered as text through h().
+
+const NET_POLL_MS = 2000;
+
+async function refreshTraffic(quiet = false) {
+  if (state.tabId == null) return;
+  try {
+    const r = await send("GET_TRAFFIC");
+    const entries = r?.entries || [];
+    const sig = `${r?.hook}|` + entries.map((e) => `${e.id}:${e.statusCode}:${e.durationMs}:${e.body ? 1 : 0}`).join(",");
+    state.net.pageUrl = r?.pageUrl || state.url;
+    state.net.hook = r?.hook !== false;
+    state.net.loaded = true;
+    if (sig === state.net.sig) return;
+    state.net.sig = sig;
+    state.net.entries = entries;
+    renderNetwork();
+  } catch (e) {
+    if (!quiet) setStatus(e.message, true);
+  }
+}
+
+function resetNetwork() {
+  state.net.entries = [];
+  state.net.sig = "";
+  state.net.loaded = false;
+  state.net.open.clear();
+  renderNetwork();
+}
+
+function setNetPolling(on) {
+  clearInterval(state.net.timer);
+  state.net.timer = null;
+  if (!on) return;
+  state.net.timer = setInterval(() => { if (!document.hidden) refreshTraffic(true); }, NET_POLL_MS);
+}
+
+async function clearTraffic() {
+  try {
+    await send("CLEAR_TRAFFIC");
+    resetNetwork();
+    setStatus("Cleared the captured requests for this tab.");
+  } catch (e) { setStatus(e.message, true); }
+}
+
+const SEV_RANK = { high: 0, medium: 1, low: 2, info: 3 };
+const worstSev = (issues) => issues.reduce((w, i) => (!w || SEV_RANK[i.severity] < SEV_RANK[w] ? i.severity : w), null);
+const statusClass = (e) => (e.error ? "serr" : !e.statusCode ? "spending" : "s" + String(e.statusCode)[0]);
+const statusText = (e) => (e.error ? "ERR" : e.statusCode ? String(e.statusCode) : "…");
+
+function splitUrl(url, pageUrl) {
+  try {
+    const u = new URL(url);
+    const same = originOf(pageUrl) === u.origin;
+    return { same, host: same ? "" : u.host, path: (u.pathname + u.search) || "/" };
+  } catch (_) { return { same: false, host: "", path: url }; }
+}
+
+function netMatches(e, q, view) {
+  const parts = splitUrl(e.url, state.net.pageUrl);
+  if (view === "issues" && !e.issues.length) return false;
+  if (view === "failed" && !(e.error || e.statusCode >= 400)) return false;
+  if (view === "other" && parts.same) return false;
+  if (view === "body" && !e.body) return false;
+  return !q || `${e.method} ${e.url} ${e.statusCode ?? ""} ${e.issues.map((i) => i.label).join(" ")}`.toLowerCase().includes(q);
+}
+
+function renderNetwork() {
+  const list = $("netList");
+  const all = state.net.entries;
+  const withIssues = all.filter((e) => e.issues.length).length;
+  $("netBadge").textContent = all.length ? String(all.length) : "";
+  if (!state.net.loaded) {
+    $("netSummary").textContent = "";
+    list.replaceChildren(emptyState("Loading requests…", "Fetching the API calls captured for this tab."));
+    return;
+  }
+  $("netSummary").textContent = all.length ? `${all.length} request${all.length === 1 ? "" : "s"}${withIssues ? `, ${withIssues} with issues` : ""}` : "";
+  if (!all.length) {
+    list.replaceChildren(emptyState("No API calls yet",
+      "Requests made with fetch() or XMLHttpRequest show up here as the page makes them. The list starts over when the tab loads a new page.",
+      ["Use the page: log in, open menus, submit forms", "Reload the tab to capture the calls it makes while loading"]));
+    return;
+  }
+  const q = $("netSearch").value.trim().toLowerCase();
+  const view = $("netView").value;
+  const shown = all.filter((e) => netMatches(e, q, view));
+  const notes = [];
+  if (!state.net.hook) notes.push(h("p", { class: "note", text: "Response bodies aren't being recorded on this tab yet. Reload the page once to turn the recorder on." }));
+  if (!shown.length) {
+    list.replaceChildren(...notes, emptyState("Nothing matches", "No captured request matches this filter."));
+    return;
+  }
+  const header = h("div", { class: "req-cols", "aria-hidden": "true" },
+    h("span", { text: "Method" }), h("span", { text: "Path" }), h("span", { class: "num", text: "Status" }), h("span", { class: "num", text: "Size" }), h("span", { class: "num", text: "Time" }));
+  // Newest first: the call you just triggered is at the top.
+  list.replaceChildren(...notes, h("div", { class: "sheet net" }, header, shown.slice().reverse().map(requestRow)));
+}
+
+function requestRow(e) {
+  const open = state.net.open.has(e.id);
+  const sev = worstSev(e.issues);
+  const parts = splitUrl(e.url, state.net.pageUrl);
+  const row = h("div", { class: `row req${sev ? " " + sev : ""}${open ? " open" : ""}` });
+  const head = h("button", {
+    class: "req-head",
+    "aria-expanded": String(open),
+    title: e.url,
+    onclick: () => {
+      if (state.net.open.has(e.id)) state.net.open.delete(e.id); else state.net.open.add(e.id);
+      row.replaceWith(requestRow(e));
+    }
+  },
+  h("span", { class: "m", text: e.method }),
+  h("span", { class: "p" }, parts.host ? h("span", { class: "p-host", text: parts.host }) : null, h("span", { text: parts.path })),
+  h("span", { class: `st ${statusClass(e)}`, text: statusText(e) }),
+  h("span", { class: "sz", text: e.size != null ? fmtBytes(e.size) : "–" }),
+  h("span", { class: "tm", text: e.durationMs != null ? `${e.durationMs} ms` : "–" }));
+  row.append(head);
+  if (e.issues.length) row.append(h("div", { class: "req-flags" }, e.issues.map((i) => h("span", { class: `flag sev-${i.severity}`, text: i.label }))));
+  if (open) row.append(requestDetail(e));
+  return row;
+}
+
+function prettyBody(body) {
+  if (!body.truncated && /json/i.test(body.type || "")) {
+    try { return JSON.stringify(JSON.parse(body.text), null, 2); } catch (_) { /* not valid JSON */ }
+  }
+  return body.text;
+}
+
+function requestDetail(e) {
+  const general = [
+    ["URL", e.url],
+    ["Status", e.error ? `Failed: ${e.error}` : e.statusCode ? `${e.statusCode}${e.fromCache ? " (from cache)" : ""}` : "Pending"],
+    ["Initiator", e.initiator || "unknown"],
+    ["Started", new Date(e.startedAt).toLocaleTimeString()],
+    ["Duration", e.durationMs != null ? `${e.durationMs} ms` : "–"]
+  ];
+  if (e.redirectUrl) general.push(["Redirected to", e.redirectUrl]);
+  if (e.ip) general.push(["Remote address", e.ip]);
+  const headerBlock = (title, list) => h("details", { class: "req-section" },
+    h("summary", {}, title, h("span", { class: "count", text: String(list.length) })),
+    list.length ? kv(list.map((x) => [x.name, x.value])) : h("p", { class: "note", text: "None captured." }));
+  const body = e.body
+    ? [h("p", { class: "note", text: [e.body.type || "unknown type", e.body.size != null ? fmtBytes(e.body.size) : null, e.body.truncated ? "showing the first 50 KB" : null, `recorded from ${e.body.via === "xhr" ? "XMLHttpRequest" : "fetch()"}`].filter(Boolean).join(" · ") }),
+      h("pre", { class: "req-pre", text: prettyBody(e.body) })]
+    : [h("p", { class: "note", text: e.statusCode && !e.error ? "No body recorded. Only JSON and text responses are kept, and only on pages loaded after DOM Sentinel was installed." : "No response body." })];
+  return h("div", { class: "req-body" },
+    e.issues.length ? h("ul", { class: "req-issues" }, e.issues.map((i) => h("li", { class: i.severity }, h("b", { text: i.severity }), " ", i.label))) : null,
+    kv(general),
+    headerBlock("Request headers", e.requestHeaders),
+    headerBlock("Response headers", e.responseHeaders),
+    h("h3", { class: "req-h", text: "Response body" }),
+    ...body,
+    h("div", { class: "actions" },
+      h("button", { class: "link", text: "Copy URL", onclick: () => copyText(e.url) }),
+      e.body ? h("button", { class: "link", text: "Copy response", onclick: () => copyText(e.body.text) }) : null,
+      e.issues.length ? h("button", { class: "link", text: "Show findings", onclick: () => { $("search").value = splitUrl(e.url, "").host || ""; switchTab("findings"); renderFindings(); } }) : null));
+}
+
 // ---------- console ----------
 
 async function refreshLogs() {
@@ -661,7 +829,21 @@ async function refreshLogs() {
   } catch (e) { setStatus(e.message, true); }
 }
 
-const LEVEL_NAMES = { "csp-violation": "CSP", "resource-error": "load fail", uncaught: "uncaught", unhandledrejection: "rejection" };
+const LEVEL_NAMES = { postmessage: "message", "csp-violation": "CSP", "resource-error": "load fail", uncaught: "uncaught", unhandledrejection: "rejection" };
+
+// One postMessage entry from the console hook. Page data goes through text nodes only.
+function renderPm(l) {
+  const p = l.pm;
+  const count = l.count > 1 ? ` ×${l.count}` : "";
+  if (p.kind === "listener") {
+    return h("span", { class: "pm" },
+      h("span", { class: "pm-head" }, h("b", { text: "listener registered" }), p.checksOrigin ? h("span", { class: "pm-tag ok", text: "checks origin" }) : h("span", { class: "pm-tag warn", text: "no origin check seen" }), count),
+      h("code", { class: "pm-data", text: p.preview || "" }));
+  }
+  return h("span", { class: "pm" },
+    h("span", { class: "pm-head" }, h("b", { text: p.origin || "(empty origin)" }), h("span", { class: `pm-tag ${p.sameOrigin ? "" : "warn"}`, text: p.sameOrigin ? "same origin" : "cross-origin" }), h("span", { class: "pm-tag", text: `from ${p.source || "other"}` }), h("span", { class: "meta", text: `${p.type || ""}${p.size ? ", " + p.size + " chars" : ""}${count}` })),
+    h("code", { class: "pm-data", text: p.preview || "" }));
+}
 
 function renderLogs() {
   const level = $("logLevel").value;
@@ -669,10 +851,11 @@ function renderLogs() {
     (level === "error" && /error|uncaught|unhandled/.test(l.level)) ||
     (level === "csp" && l.level === "csp-violation") ||
     (level === "warn" && l.level === "warn") ||
+    (level === "postmessage" && l.level === "postmessage") ||
     (level === "log" && /^(log|info|debug)$/.test(l.level));
   const box = $("logs");
   box.replaceChildren(...state.logs.filter(match).slice(-300).map((l) =>
-    h("div", { class: `log ${l.level}`, title: new Date(l.ts).toLocaleTimeString() }, h("span", { class: "lvl", text: LEVEL_NAMES[l.level] || l.level }), h("span", { text: l.text }))));
+    h("div", { class: `log ${l.level}`, title: new Date(l.ts).toLocaleTimeString() }, h("span", { class: "lvl", text: LEVEL_NAMES[l.level] || l.level }), l.pm ? renderPm(l) : h("span", { text: l.text }))));
   box.scrollTop = box.scrollHeight;
 }
 
@@ -834,6 +1017,7 @@ async function onUrlChange(url) {
   const previousOrigin = originOf(state.report?.url || state.url);
   state.url = url;
   setTarget(url);
+  refreshTraffic(true);
   if (!state.report || originOf(url) !== previousOrigin) {
     await loadReport(); // different site (or nothing scanned yet): start fresh
     return;
@@ -960,7 +1144,11 @@ function switchTab(name) {
   for (const b of $("tabs").children) b.classList.toggle("active", b.dataset.tab === name);
   for (const s of document.querySelectorAll(".tab")) s.classList.toggle("active", s.id === "tab-" + name);
   if (name === "console") refreshLogs();
+  if (name === "network") refreshTraffic();
+  setNetPolling(name === "network" && $("netLive").checked);
 }
+
+const activeTab = () => document.querySelector(".tab.active")?.id.slice(4);
 
 function wire() {
   $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) switchTab(b.dataset.tab); });
@@ -978,6 +1166,12 @@ function wire() {
   $("revealInteresting").addEventListener("click", () => reveal(true, true));
   $("revealAll").addEventListener("click", () => reveal(true, false));
   $("restoreHidden").addEventListener("click", () => reveal(false));
+
+  $("netSearch").addEventListener("input", renderNetwork);
+  $("netView").addEventListener("change", renderNetwork);
+  $("refreshNet").addEventListener("click", () => busy($("refreshNet"), () => { state.net.sig = ""; return refreshTraffic(); }));
+  $("clearNet").addEventListener("click", clearTraffic);
+  $("netLive").addEventListener("change", (e) => setNetPolling(e.target.checked && activeTab() === "network"));
 
   $("logLevel").addEventListener("change", renderLogs);
   $("refreshLogs").addEventListener("click", refreshLogs);

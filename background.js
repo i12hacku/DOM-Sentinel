@@ -1,6 +1,7 @@
 import {
   analyzeHeaders, analyzeCookies, scanSecrets, scanCodePatterns, extractEndpoints,
-  analyzeLibraries, analyzeConsole, ACTIVE_PROBES
+  analyzeLibraries, analyzeConsole, analyzePostMessages, ACTIVE_PROBES,
+  analyzeTraffic, trafficIssues, maskUrl, maskHeaderValue, maskSecrets
 } from "./lib/rules.js";
 import { callAi, streamAi, explainPrompt, scriptPrompt, stripFences } from "./lib/ai.js";
 
@@ -38,7 +39,120 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove([`hdr:${tabId}`, `report:${tabId}`]).catch(() => {});
+  dropTraffic(tabId);
 });
+
+// ---------- API traffic capture ----------
+// Every XHR/fetch request a tab makes ("xmlhttprequest" covers fetch) goes into a
+// per-tab ring buffer. A full navigation of the tab clears it; single-page-app
+// route changes keep it. The buffer is mirrored to storage.session so it survives
+// the service worker going idle. Values are stored raw (like hdr:<tabId>) and
+// masked when they leave the worker (GET_TRAFFIC, scan report).
+
+const MAX_TRAFFIC = 300;
+const traffic = new Map();      // tabId -> entries[]
+const inflight = new Map();     // requestId -> entry
+const selfRequests = new Set(); // `${tabId}|${url}` fetched by DOM Sentinel itself
+const saveTimers = new Map();
+
+// Load persisted buffers once per worker start; event handlers queue behind it
+// (in order) so a restart never overwrites what was captured before it.
+const trafficReady = chrome.storage.session.get(null).then((all) => {
+  for (const [k, v] of Object.entries(all)) {
+    if (k.startsWith("traffic:") && Array.isArray(v)) traffic.set(Number(k.slice(8)), v);
+  }
+}).catch(() => {});
+
+function persistTraffic(tabId) {
+  clearTimeout(saveTimers.get(tabId));
+  saveTimers.set(tabId, setTimeout(() => {
+    saveTimers.delete(tabId);
+    const list = traffic.get(tabId);
+    if (list) chrome.storage.session.set({ [`traffic:${tabId}`]: list }).catch(() => {});
+  }, 500));
+}
+
+function dropTraffic(tabId) {
+  trafficReady.then(() => {
+    traffic.delete(tabId);
+    clearTimeout(saveTimers.get(tabId));
+    saveTimers.delete(tabId);
+    chrome.storage.session.remove(`traffic:${tabId}`).catch(() => {});
+  });
+}
+
+const findEntry = (d) => inflight.get(d.requestId) || traffic.get(d.tabId)?.findLast((e) => e.id === d.requestId);
+
+// A new top-level document (not a pushState route change) starts a fresh list.
+chrome.webRequest.onBeforeRequest.addListener(
+  (d) => { if (d.tabId >= 0) trafficReady.then(() => { traffic.set(d.tabId, []); persistTraffic(d.tabId); }); },
+  { urls: ["<all_urls>"], types: ["main_frame"] }
+);
+
+chrome.webRequest.onBeforeSendHeaders.addListener(
+  (d) => {
+    if (d.tabId < 0 || /^chrome-extension:/.test(d.initiator || "")) return;
+    trafficReady.then(() => {
+      const selfKey = `${d.tabId}|${d.url}`;
+      if (selfRequests.delete(selfKey)) return; // DOM Sentinel's own header re-fetch
+      const list = traffic.get(d.tabId) || [];
+      const entry = { id: d.requestId, method: d.method, url: d.url, initiator: d.initiator || null, frameId: d.frameId, startedAt: d.timeStamp, requestHeaders: d.requestHeaders || [], statusCode: null, responseHeaders: [], endedAt: null, fromCache: false, error: null };
+      list.push(entry);
+      if (list.length > MAX_TRAFFIC) list.splice(0, list.length - MAX_TRAFFIC);
+      traffic.set(d.tabId, list);
+      inflight.set(d.requestId, entry);
+      persistTraffic(d.tabId);
+    });
+  },
+  { urls: ["<all_urls>"], types: ["xmlhttprequest"] },
+  ["requestHeaders", "extraHeaders"]
+);
+
+chrome.webRequest.onHeadersReceived.addListener(
+  (d) => {
+    if (d.tabId < 0) return;
+    trafficReady.then(() => {
+      const e = findEntry(d);
+      if (!e) return;
+      e.statusCode = d.statusCode;
+      e.responseHeaders = d.responseHeaders || [];
+      e.headersAt = d.timeStamp;
+      persistTraffic(d.tabId);
+    });
+  },
+  { urls: ["<all_urls>"], types: ["xmlhttprequest"] },
+  ["responseHeaders", "extraHeaders"]
+);
+
+const finishRequest = (d) => {
+  if (d.tabId < 0) return;
+  trafficReady.then(() => {
+    const e = findEntry(d);
+    inflight.delete(d.requestId);
+    if (!e) return;
+    e.endedAt = d.timeStamp;
+    e.fromCache = Boolean(d.fromCache);
+    if (d.statusCode) e.statusCode = d.statusCode;
+    if (d.error) e.error = d.error;
+    if (d.ip) e.ip = d.ip;
+    persistTraffic(d.tabId);
+  });
+};
+// A redirect ends this hop; the next hop arrives as a new entry with the same requestId.
+chrome.webRequest.onBeforeRedirect.addListener((d) => {
+  if (d.tabId < 0) return;
+  trafficReady.then(() => {
+    const e = findEntry(d);
+    inflight.delete(d.requestId);
+    if (!e) return;
+    e.endedAt = d.timeStamp;
+    e.statusCode = d.statusCode;
+    e.redirectUrl = d.redirectUrl;
+    persistTraffic(d.tabId);
+  });
+}, { urls: ["<all_urls>"], types: ["xmlhttprequest"] });
+chrome.webRequest.onCompleted.addListener(finishRequest, { urls: ["<all_urls>"], types: ["xmlhttprequest"] });
+chrome.webRequest.onErrorOccurred.addListener(finishRequest, { urls: ["<all_urls>"], types: ["xmlhttprequest"] });
 
 // ---------- message router ----------
 
@@ -52,6 +166,14 @@ const handlers = {
   START_PICKER: ({ tabId }) => agent(tabId, "startPicker", []),
   READ_CONSOLE: ({ tabId }) => readConsole(tabId),
   RUN_JS: ({ tabId, code }) => runJs(tabId, code),
+  GET_TRAFFIC: ({ tabId }) => getTraffic(tabId),
+  CLEAR_TRAFFIC: async ({ tabId }) => {
+    await trafficReady;
+    traffic.set(tabId, []);
+    persistTraffic(tabId);
+    await inMain(tabId, () => window.__DTA_HOOK__?.clearBodies?.()).catch(() => {});
+    return true;
+  },
   AI_EXPLAIN: async ({ tabId, excludeIds }) => {
     const report = await handlers.GET_REPORT({ tabId });
     if (!report) throw new Error("Run a scan first.");
@@ -195,11 +317,67 @@ function collectMainWorld() {
   });
 
   out.logs = (w.__DTA_HOOK__?.logs || []).slice(-300);
+  // postMessage entries can be evicted by the 300 slice; always include them.
+  const pmLogs = (w.__DTA_HOOK__?.logs || []).slice(0, -300).filter((l) => l.level === "postmessage");
+  if (pmLogs.length) out.logs = [...pmLogs, ...out.logs];
+  out.pmListeners = w.__DTA_HOOK__?.pmListeners || 0;
+  out.bodies = w.__DTA_HOOK__?.bodies ? [...w.__DTA_HOOK__.bodies] : [];
   return out;
 }
 
 async function readConsole(tabId) {
   return inMain(tabId, () => ({ hook: !!window.__DTA_HOOK__, logs: (window.__DTA_HOOK__?.logs || []).slice(-400) }));
+}
+
+// Pair webRequest entries with response bodies recorded by injected/console-hook.js.
+// Bodies carry the page's view of the request (absolute URL, method, end time);
+// each body is used once, matched to the closest finished request.
+function withBodies(entries, bodies) {
+  const norm = (u) => String(u || "").split("#")[0];
+  const pool = bodies.map((b) => ({ ...b, key: `${String(b.method || "GET").toUpperCase()} ${norm(b.url)}`, used: false }));
+  return entries.map((e) => {
+    const key = `${e.method} ${norm(e.url)}`;
+    const end = e.endedAt || e.headersAt || e.startedAt;
+    let best = null;
+    for (const b of pool) {
+      if (b.used || b.key !== key || Math.abs(b.ts - end) > 30000) continue;
+      if (!best || Math.abs(b.ts - end) < Math.abs(best.ts - end)) best = b;
+    }
+    if (!best) return e;
+    best.used = true;
+    return { ...e, body: { text: best.text, type: best.type, size: best.size, truncated: best.truncated, via: best.kind } };
+  });
+}
+
+async function getTraffic(tabId) {
+  await trafficReady;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const hook = await inMain(tabId, () => ({ on: !!window.__DTA_HOOK__, bodies: window.__DTA_HOOK__?.bodies ? [...window.__DTA_HOOK__.bodies] : [] })).catch(() => null);
+  const pageUrl = tab?.url || "";
+  const entries = withBodies(traffic.get(tabId) || [], hook?.bodies || []);
+  return {
+    pageUrl,
+    hook: Boolean(hook?.on),
+    entries: entries.map((e) => ({
+      id: e.id,
+      method: e.method,
+      url: maskUrl(e.url),
+      initiator: e.initiator,
+      frameId: e.frameId,
+      startedAt: e.startedAt,
+      durationMs: e.endedAt ? Math.round(e.endedAt - e.startedAt) : null,
+      statusCode: e.statusCode,
+      fromCache: e.fromCache,
+      error: e.error,
+      redirectUrl: e.redirectUrl ? maskUrl(e.redirectUrl) : null,
+      ip: e.ip || null,
+      requestHeaders: e.requestHeaders.map((x) => ({ name: x.name, value: maskHeaderValue(x.name, x.value) })),
+      responseHeaders: e.responseHeaders.map((x) => ({ name: x.name, value: maskHeaderValue(x.name, x.value) })),
+      size: e.body?.size ?? (Number(e.responseHeaders.find((x) => /^content-length$/i.test(x.name))?.value) || null),
+      body: e.body ? { ...e.body, text: maskSecrets(e.body.text) } : null,
+      issues: trafficIssues(e, pageUrl).map(({ rule, severity, label }) => ({ rule, severity, label }))
+    }))
+  };
 }
 
 async function runJs(tabId, code) {
@@ -256,7 +434,10 @@ async function scanTab(tabId, options) {
   // Headers: prefer webRequest capture for this URL, else re-fetch from the page.
   let headers = (await chrome.storage.session.get(`hdr:${tabId}`))[`hdr:${tabId}`];
   if (!headers || headers.url.split("#")[0] !== page.url.split("#")[0]) {
+    const selfKey = `${tabId}|${page.url.split("#")[0]}`;
+    selfRequests.add(selfKey);
     const viaFetch = await agent(tabId, "fetchHeaders", []).catch(() => null);
+    setTimeout(() => selfRequests.delete(selfKey), 2000);
     if (viaFetch?.ok) headers = viaFetch;
   }
   findings.push(...analyzeHeaders(headers, page.url, page.cspMeta));
@@ -293,9 +474,19 @@ async function scanTab(tabId, options) {
   }));
 
   findings.push(...scanSecrets(sources));
-  findings.push(...scanCodePatterns(sources));
+  const codeFindings = scanCodePatterns(sources);
+  findings.push(...codeFindings);
   findings.push(...analyzeLibraries(main.libraries || []));
   findings.push(...analyzeConsole(main.logs || []));
+  findings.push(...analyzePostMessages(main.logs || [], page.url, {
+    listenerCount: main.pmListeners,
+    codeNoOriginCheck: codeFindings.some((f) => /postMessage listener without an origin check/.test(f.title))
+  }));
+
+  // API traffic: requests captured by webRequest, with bodies from the page hook.
+  await trafficReady;
+  const apiCalls = withBodies(traffic.get(tabId) || [], main.bodies || []);
+  findings.push(...analyzeTraffic(apiCalls, page.url));
 
   const endpoints = extractEndpoints(sources, page.url);
   const interestingEndpoints = endpoints.filter((e) => e.interesting && !e.external);
@@ -339,6 +530,7 @@ async function scanTab(tabId, options) {
     scripts,
     endpoints,
     consoleHook: main.hook,
+    traffic: { requests: apiCalls.length, withBody: apiCalls.filter((e) => e.body).length },
     stats: page.stats,
     roots: page.roots || null
   };

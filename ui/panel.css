@@ -355,6 +355,14 @@ textarea.code, .out, pre { font-family: var(--code); font-size: 11.5px; line-hei
 .log.warn .lvl { color: var(--medium); }
 .log.warn { background: color-mix(in srgb, var(--medium) 6%, transparent); }
 .log.csp-violation .lvl { color: var(--cobalt); }
+.log.postmessage .lvl { color: var(--cobalt); }
+.log .pm { display: grid; gap: 2px; min-width: 0; }
+.log .pm-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.log .pm-head b { font-weight: 600; word-break: break-all; }
+.log .pm-tag { font: 500 10.5px/1.5 var(--display); padding: 0 5px; border: 1px solid var(--rule); border-radius: 3px; color: var(--ink-2); }
+.log .pm-tag.warn { color: var(--medium); border-color: color-mix(in srgb, var(--medium) 45%, transparent); }
+.log .pm-tag.ok { color: var(--ink-2); }
+.log .pm-data { color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
 
 /* ---------- misc ---------- */
 
@@ -444,3 +452,75 @@ body:not(.devtools) .devtools-only { display: none; }
 .stale[hidden] { display: none; }
 .stale span { flex: 1; min-width: 180px; }
 .btn.small { padding: 3px 9px; font-size: 12px; }
+
+/* ---------- network (API traffic) ---------- */
+/* One ruled ledger line per request; columns line up like an instrument log. */
+.badge.quiet { background: var(--inset); color: var(--ink-2); border: 1px solid var(--rule); padding: 0 5px 1px; }
+
+.net { --cols: 44px minmax(0, 1fr) 36px 50px 54px; }
+.req-cols, .req-head {
+  display: grid; grid-template-columns: var(--cols); gap: 8px; align-items: baseline;
+  padding: 0 10px 0 13px;
+}
+.req-cols {
+  padding-top: 6px; padding-bottom: 5px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--inset);
+  font: 500 11px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--ink-2);
+}
+.req-cols .num, .req .st, .req .sz, .req .tm { text-align: right; font-variant-numeric: tabular-nums; }
+.req-cols + .row { border-top: 0; }
+
+.req { position: relative; }
+.req::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; }
+.req.high::before { background: var(--high); }
+.req.medium::before { background: var(--medium); }
+.req.low::before { background: var(--low); }
+.req.info::before { background: var(--info); }
+
+.req-head {
+  width: 100%; padding-top: 6px; padding-bottom: 6px;
+  background: none; border: 0; text-align: left; cursor: pointer;
+  font: 11.5px/1.45 var(--code);
+}
+.req-head:hover, .req.open .req-head { background: var(--inset); }
+.req .m { font: 600 11.5px/1.45 var(--display); letter-spacing: 0.03em; color: var(--ink-2); }
+.req .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.req .p-host { color: var(--ink-2); }
+.req .p-host::after { content: " "; }
+.req .sz, .req .tm { color: var(--ink-2); }
+.req .st { font-weight: 600; }
+.st.s2 { color: var(--ok); }
+.st.s3, .st.spending { color: var(--info); }
+.st.s4 { color: var(--medium); }
+.st.s5, .st.serr { color: var(--high); }
+
+.req-flags { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 7px 65px; margin-top: -2px; }
+.req.open .req-flags { background: var(--inset); }
+.flag.sev-high { color: var(--high); border-color: color-mix(in srgb, var(--high) 45%, transparent); background: color-mix(in srgb, var(--high) 8%, transparent); }
+.flag.sev-medium { color: var(--medium); border-color: color-mix(in srgb, var(--medium) 45%, transparent); background: color-mix(in srgb, var(--medium) 9%, transparent); }
+.flag.sev-low { color: var(--low); border-color: color-mix(in srgb, var(--low) 40%, transparent); background: color-mix(in srgb, var(--low) 8%, transparent); }
+
+.req-body { padding: 4px 12px 12px 13px; border-top: 1px dashed var(--rule); }
+.req-body .kv { padding: 8px 0; }
+.req-issues { list-style: none; margin: 6px 0 2px; padding: 0; font-size: 12px; }
+.req-issues li { margin: 2px 0; }
+.req-issues b { font: 600 11.5px/1 var(--display); text-transform: uppercase; letter-spacing: 0.04em; display: inline-block; min-width: 52px; }
+.req-issues .high b { color: var(--high); }
+.req-issues .medium b { color: var(--medium); }
+.req-issues .low b { color: var(--low); }
+.req-issues .info b { color: var(--info); }
+.req-section { margin: 4px 0; }
+.req-section > summary { cursor: pointer; font: 600 13px/1.6 var(--display); display: flex; gap: 8px; align-items: baseline; }
+.req-section .kv { padding: 4px 0 8px 12px; }
+.req-h { font: 600 13px/1.3 var(--display); margin: 10px 0 0; }
+.req-body .note { margin: 2px 0 6px; }
+.req-pre {
+  margin: 0 0 10px;
+  white-space: pre-wrap; word-break: break-all;
+  background: var(--inset);
+  border: 1px solid var(--rule); border-radius: var(--r-sm);
+  padding: 7px 9px;
+  max-height: 320px; overflow: auto;
+}
