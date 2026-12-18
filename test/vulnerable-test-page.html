@@ -40,6 +40,19 @@
   <iframe id="billing" title="Billing" style="width:320px;height:80px;border:1px solid #ccc"
     srcdoc="<!-- internal: billing service at /internal/billing/v2 --><form method='POST' action='/pay'><input type='hidden' name='amount' value='10.00'><button>Pay</button></form>"></iframe>
 
+  <!-- Open-redirect hints: a redirect-style link and a login form carrying next=https://… -->
+  <p><a id="ssoLink" href="/redirect?url=https://partner.example.net/welcome">Continue to partner site</a></p>
+  <form id="ssoLogin" method="POST" action="/account/login?next=https://shop.example.com/after-login">
+    <input name="email" placeholder="email">
+    <input type="password" name="password" placeholder="password">
+    <input type="hidden" name="csrf_token" value="0f1e2d3c4b5a">
+    <button>Sign in</button>
+  </form>
+
+  <!-- postMessage: a sandboxed srcdoc frame has the opaque origin "null", so its messages are cross-origin -->
+  <iframe id="pmSender" title="Message sender" sandbox="allow-scripts" style="width:320px;height:40px;border:1px dashed #ccc"
+    srcdoc="<p>posting…</p><script>parent.postMessage('<img src=x onerror=alert(document.domain)>', '*'); parent.postMessage({ type: 'session', token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiJ9.c2lnbmF0dXJlc2ln' }, '*');</script>"></iframe>
+
   <!-- Single-page-app navigation without a reload -->
   <p>
     <button type="button" onclick="history.pushState({}, '', '/test/vulnerable-test-page.html/settings?q=hello')">Go to /settings (pushState)</button>
