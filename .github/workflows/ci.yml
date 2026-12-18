@@ -38,6 +38,7 @@ jobs:
         with:
           name: ${{ env.ZIP }}
           path: ${{ env.ZIP }}
+          if-no-files-found: error
 
       # Firefox build: dist/firefox with a manifest derived from manifest.json
       # (the Chrome manifest itself is not changed). `check` re-runs to validate it.
@@ -46,14 +47,18 @@ jobs:
           npm run build:firefox
           npm run check
           VERSION=$(node -p "require('./manifest.json').version")
-          (cd dist/firefox && zip -r "../../dom-sentinel-firefox-$VERSION.zip" . -x "*.DS_Store")
-          echo "FF_ZIP=dom-sentinel-firefox-$VERSION.zip" >> "$GITHUB_ENV"
+          FF_ZIP="dom-sentinel-firefox-$VERSION.zip"
+          (cd dist/firefox && zip -r "$GITHUB_WORKSPACE/$FF_ZIP" . -x "*.DS_Store")
+          ls -l "$GITHUB_WORKSPACE/$FF_ZIP"
+          echo "FF_ZIP=$FF_ZIP" >> "$GITHUB_ENV"
+
+      # Uploaded before linting, and the job fails if the zip is missing.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FF_ZIP }}
+          path: ${{ github.workspace }}/${{ env.FF_ZIP }}
+          if-no-files-found: error
 
       # Mozilla's linter, fetched by npx in CI only (not a project dependency).
       - name: Lint Firefox package (web-ext)
         run: npx --yes web-ext@8 lint --source-dir dist/firefox --self-hosted
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.FF_ZIP }}
-          path: ${{ env.FF_ZIP }}
