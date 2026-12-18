@@ -1,0 +1,9 @@
+{
+  "id": 42,
+  "name": "Alice Example",
+  "email": "alice@example.test",
+  "role": "user",
+  "integrations": {
+    "crm": { "client_secret": "Zx9-qPl2-vB7w" }
+  }
+}

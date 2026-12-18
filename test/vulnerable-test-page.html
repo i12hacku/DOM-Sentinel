@@ -46,6 +46,9 @@
     <a href="#/profile">Go to #/profile (hash route)</a>
   </p>
 
+  <!-- API traffic for the Network tab (fetch + XMLHttpRequest, fired on load) -->
+  <p><button type="button" onclick="apiCalls()">Send the API calls again</button></p>
+
   <script>
     customElements.define("account-widget", class extends HTMLElement {
       constructor() {
@@ -63,6 +66,25 @@
     if (q) document.getElementById("out").innerHTML = "You searched: " + q;
     window.addEventListener("message", function (e) { document.getElementById("out").innerHTML = e.data; });
     localStorage.setItem("auth_token", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlc2ln");
+  </script>
+  <script>
+    // Calls that trigger the "API traffic" rules. Resolved once, before any pushState route change.
+    // (Plain-HTTP-from-HTTPS and CORS rules need an HTTPS page / a CORS-enabled API; they are unit-tested.)
+    var API = new URL("api/", location.href).href;
+    function apiCalls() {
+      // Bearer token in a header, session ID and email in the query; the JSON body holds a client_secret.
+      fetch(API + "profile.json?session=" + "s3ss10n-0123456789" + "&email=alice%40example.test", {
+        headers: { Authorization: "Bearer " + localStorage.getItem("auth_token") }
+      }).then(function (r) { return r.json(); }).then(function (d) { console.log("profile loaded for", d.name); });
+      // XMLHttpRequest with an API key header and a password in the URL.
+      var x = new XMLHttpRequest();
+      x.open("GET", API + "profile.json?user=alice&password=" + "hunter2");
+      x.setRequestHeader("X-API-Key", "demo_" + "k3y_0123456789abcdef");
+      x.send();
+      // A failing call, to show error statuses.
+      fetch(API + "missing.json").catch(function () {});
+    }
+    apiCalls();
   </script>
 </body>
 </html>
