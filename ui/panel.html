@@ -36,6 +36,7 @@
     <button data-tab="findings" class="active" role="tab">Findings<span id="badge" class="badge"></span></button>
     <button data-tab="hidden" role="tab">Hidden</button>
     <button data-tab="recon" role="tab">Recon</button>
+    <button data-tab="network" role="tab">Network<span id="netBadge" class="badge quiet"></span></button>
     <button data-tab="console" role="tab">Console</button>
     <button data-tab="inspector" role="tab">Inspector</button>
     <button data-tab="ai" role="tab">AI</button>
@@ -82,6 +83,28 @@
     <!-- Recon -->
     <section id="tab-recon" class="tab" role="tabpanel">
       <div id="recon" class="list"></div>
+    </section>
+
+    <!-- Network -->
+    <section id="tab-network" class="tab" role="tabpanel">
+      <p class="lede">XHR and fetch calls this tab has made since it last loaded. Tokens and keys are masked. JSON and text response bodies are kept up to 50 KB each.</p>
+      <div class="toolbar">
+        <input id="netSearch" type="search" placeholder="Filter by URL, method or status" aria-label="Filter requests">
+        <select id="netView" aria-label="Show requests">
+          <option value="all">All requests</option>
+          <option value="issues">With issues</option>
+          <option value="failed">Failed (4xx, 5xx, errors)</option>
+          <option value="other">Other origins</option>
+          <option value="body">With a response body</option>
+        </select>
+      </div>
+      <div class="toolbar">
+        <button id="refreshNet" class="btn">Refresh</button>
+        <button id="clearNet" class="btn quiet">Clear</button>
+        <label class="check" title="Refresh the list every 2 seconds while this tab is open"><input type="checkbox" id="netLive" checked> Live</label>
+        <span id="netSummary" class="note"></span>
+      </div>
+      <div id="netList" class="list"></div>
     </section>
 
     <!-- Console -->

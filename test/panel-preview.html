@@ -12,7 +12,7 @@
   <script>
     const sample = {
       url: "https://shop.example.test/login?q=hello", title: "Shop", scannedAt: new Date().toISOString(), durationMs: 1830, activeChecks: false,
-      counts: { high: 2, medium: 3, low: 2, info: 1 },
+      counts: { high: 3, medium: 3, low: 3, info: 1 },
       findings: [
         { id: 0, category: "Secrets & tokens", severity: "high", title: "AWS access key ID exposed", description: "A value matching AWS key is shipped to the browser.", evidence: "AKIAZZ…ZZZZ (20 chars)\nfound in: window.config", recommendation: "Rotate it." },
         { id: 1, category: "Forms", severity: "high", title: "Password form submitted over plain HTTP", description: "Credentials can be read on the network.", evidence: "<form method=POST action=/login>…", selector: "form", recommendation: "Use HTTPS." },
@@ -21,7 +21,9 @@
         { id: 4, category: "Vulnerable libraries", severity: "medium", title: "jQuery 1.12.4 has known vulnerabilities", description: "CVE-2020-11022", evidence: "jQuery 1.12.4", recommendation: "Upgrade." },
         { id: 5, category: "Hidden elements", severity: "low", title: "Client-controlled hidden field \"price\"", description: "Editable by the user.", evidence: "<input type=hidden name=price value=49.99>", selector: "input[name=price]", recommendation: "Re-validate." },
         { id: 6, category: "DOM XSS hints", severity: "low", title: "query parameter \"q\" is reflected in page text", description: "Reflected input.", evidence: "…You searched: hello…", recommendation: "Encode output." },
-        { id: 7, category: "Security headers", severity: "info", title: "No Permissions-Policy header", description: "", evidence: "", recommendation: "" }
+        { id: 7, category: "Security headers", severity: "info", title: "No Permissions-Policy header", description: "", evidence: "", recommendation: "" },
+        { id: 8, category: "API traffic", severity: "high", title: "Password in API request URL to shop.example.test", description: "A password is sent as a query parameter.", evidence: "GET https://shop.example.test/api/login?user=alice&password=hun…\n    password=hun…", recommendation: "Send passwords only in a POST body over HTTPS." },
+        { id: 9, category: "API traffic", severity: "low", title: "Bearer token sent from JavaScript to api.example.test", description: "The page attaches an access token to API calls itself.", evidence: "GET https://api.example.test/v1/me\n    Authorization: Bearer eyJhbG…c2ln (66 chars)", recommendation: "Keep tokens short-lived." }
       ],
       hidden: [
         { ref: 0, selector: "#adminPanel", tag: "div", reason: "display:none", interesting: true, why: ["keyword \"Admin\"", "1 button(s)", "1 link(s)"], text: "Admin tools Delete user Export database", html: "<div id=\"adminPanel\" style=\"display:none\">…</div>" },
@@ -34,13 +36,42 @@
       globals: [{ name: "config", type: "object", preview: "{\"apiKey\":\"AKIA…\"}" }],
       scripts: [{ url: "https://code.jquery.com/jquery-1.12.4.min.js", size: 97163, sameSite: false }],
       endpoints: [{ url: "/api/v1/users/", from: "inline <script> #3", interesting: true, external: false }],
-      consoleHook: true, stats: { elements: 27, forms: 1, scripts: 3, iframes: 0 }
+      consoleHook: true, traffic: { requests: 6, withBody: 3 }, stats: { elements: 27, forms: 1, scripts: 3, iframes: 0 }
     };
+    // Raw API traffic as background.js captures it; GET_TRAFFIC masks it with the
+    // real lib/rules.js helpers, exactly like the worker does.
+    const T0 = Date.now() - 60000;
+    const H = (o) => Object.entries(o).map(([name, value]) => ({ name, value }));
+    const JWT = "eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiI0MiIsInJvbGUiOiJ1c2VyIn0" + ".c2lnbmF0dXJlc2lnbmF0dXJl";
+    const JSON_RES = { "Content-Type": "application/json" };
+    const traffic = [
+      { id: "1", method: "GET", url: "https://shop.example.test/api/v1/session", initiator: "https://shop.example.test", startedAt: T0, endedAt: T0 + 84, statusCode: 200, requestHeaders: H({ Accept: "application/json", Cookie: "PHPSESSID=abcdef0123456789abcd; theme=dark" }), responseHeaders: H({ ...JSON_RES, "Content-Length": "182", "X-Content-Type-Options": "nosniff" }), body: { text: JSON.stringify({ user: { id: 42, name: "Alice" }, csrf: "c1a2b3" }), type: "application/json", size: 182, via: "fetch" } },
+      { id: "2", method: "GET", url: "https://api.example.test/v1/me?fields=name,email", initiator: "https://shop.example.test", startedAt: T0 + 120, endedAt: T0 + 301, statusCode: 200, requestHeaders: H({ Authorization: "Bearer " + JWT, Origin: "https://shop.example.test" }), responseHeaders: H({ ...JSON_RES, "Access-Control-Allow-Origin": "https://shop.example.test", "Access-Control-Allow-Credentials": "true" }), body: { text: JSON.stringify({ id: 42, email: "alice@example.test", stripe: "sk_live_" + "a1b2c3d4e5f6g7h8i9j0k1l2" }), type: "application/json; charset=utf-8", size: 96, via: "fetch" } },
+      { id: "3", method: "GET", url: "https://shop.example.test/api/login?user=alice&password=hunter2", initiator: "https://shop.example.test", startedAt: T0 + 900, endedAt: T0 + 1012, statusCode: 401, requestHeaders: H({ "X-API-Key": "pk_" + "demo_0123456789abcdef" }), responseHeaders: H({ ...JSON_RES, "X-Content-Type-Options": "nosniff" }), body: { text: "{\"error\":\"invalid credentials\"}", type: "application/json", size: 31, via: "xhr" } },
+      { id: "4", method: "POST", url: "http://legacy.example.test/track", initiator: "https://shop.example.test", startedAt: T0 + 1500, endedAt: T0 + 1690, statusCode: 204, requestHeaders: H({ "Content-Type": "text/plain" }), responseHeaders: [] },
+      { id: "5", method: "GET", url: "https://shop.example.test/api/v1/products?page=2&sort=price", initiator: "https://shop.example.test", startedAt: T0 + 2100, endedAt: T0 + 2420, statusCode: 500, requestHeaders: H({ Accept: "application/json" }), responseHeaders: H({ "Content-Type": "text/html" }) },
+      { id: "6", method: "GET", url: "https://cdn.example.test/flags.json", initiator: "https://shop.example.test", startedAt: T0 + 3000, endedAt: null, statusCode: null, requestHeaders: [], responseHeaders: [] }
+    ];
+    async function getTraffic() {
+      const { trafficIssues, maskUrl, maskHeaderValue, maskSecrets } = await import("../lib/rules.js");
+      const pageUrl = window.__tabUrl || sample.url;
+      return {
+        pageUrl, hook: true,
+        entries: traffic.map((e) => ({
+          ...e, url: maskUrl(e.url), durationMs: e.endedAt ? e.endedAt - e.startedAt : null, fromCache: false, error: null,
+          requestHeaders: e.requestHeaders.map((x) => ({ name: x.name, value: maskHeaderValue(x.name, x.value) })),
+          responseHeaders: e.responseHeaders.map((x) => ({ name: x.name, value: maskHeaderValue(x.name, x.value) })),
+          size: e.body?.size ?? null,
+          body: e.body ? { ...e.body, text: maskSecrets(e.body.text), truncated: false } : null,
+          issues: trafficIssues(e, pageUrl).map(({ rule, severity, label }) => ({ rule, severity, label }))
+        }))
+      };
+    }
     const noop = () => {};
     window.chrome = {
       runtime: {
         // SCAN returns the sample report for the current (possibly changed) address.
-        sendMessage: async (m) => m.type === "SCAN" ? { ok: true, data: (window.__lastReport = { ...sample, url: window.__tabUrl || sample.url, scannedAt: new Date().toISOString() }) } : m.type === "GET_REPORT" ? { ok: true, data: window.__lastReport || sample } : m.type === "READ_CONSOLE" ? { ok: true, data: { hook: true, logs: [{ ts: Date.now(), level: "error", text: "TypeError: x is undefined" }, { ts: Date.now(), level: "csp-violation", text: "'script-src' blocked https://evil.test/x.js" }, { ts: Date.now(), level: "postmessage", text: "message listener #1 registered: function (e) { out.innerHTML = e.data; }", pm: { kind: "listener", preview: "function (e) { document.getElementById(\"out\").innerHTML = e.data; }", checksOrigin: false } }, { ts: Date.now(), level: "postmessage", count: 3, text: "message from null (iframe): <img src=x onerror=alert(1)>", pm: { kind: "message", origin: "null", source: "iframe", type: "string", size: 28, preview: "<img src=x onerror=alert(1)>", sameOrigin: false } }, { ts: Date.now(), level: "postmessage", text: "message from https://shop.test (self): {\"token\":\"abc123…\"}", pm: { kind: "message", origin: "https://shop.test", source: "self", type: "object", size: 40, preview: "{\"type\":\"init\",\"token\":\"eyJhbG…c2ln (52 chars)\"}", sameOrigin: true } }] } } : { ok: true, data: {} },
+        sendMessage: async (m) => m.type === "GET_TRAFFIC" ? { ok: true, data: await getTraffic() } : m.type === "CLEAR_TRAFFIC" ? (traffic.length = 0, { ok: true, data: true }) : m.type === "SCAN" ? { ok: true, data: (window.__lastReport = { ...sample, url: window.__tabUrl || sample.url, scannedAt: new Date().toISOString() }) } : m.type === "GET_REPORT" ? { ok: true, data: window.__lastReport || sample } : m.type === "READ_CONSOLE" ? { ok: true, data: { hook: true, logs: [{ ts: Date.now(), level: "error", text: "TypeError: x is undefined" }, { ts: Date.now(), level: "csp-violation", text: "'script-src' blocked https://evil.test/x.js" }, { ts: Date.now(), level: "postmessage", text: "message listener #1 registered: function (e) { out.innerHTML = e.data; }", pm: { kind: "listener", preview: "function (e) { document.getElementById(\"out\").innerHTML = e.data; }", checksOrigin: false } }, { ts: Date.now(), level: "postmessage", count: 3, text: "message from null (iframe): <img src=x onerror=alert(1)>", pm: { kind: "message", origin: "null", source: "iframe", type: "string", size: 28, preview: "<img src=x onerror=alert(1)>", sameOrigin: false } }, { ts: Date.now(), level: "postmessage", text: "message from https://shop.test (self): {\"token\":\"abc123…\"}", pm: { kind: "message", origin: "https://shop.test", source: "self", type: "object", size: 40, preview: "{\"type\":\"init\",\"token\":\"eyJhbG…c2ln (52 chars)\"}", sameOrigin: true } }] } } : { ok: true, data: {} },
         // Call window.__emit({ type: "DTA_URL", tabId: 1, url }) to simulate a route change.
         onMessage: { addListener: (fn) => { (window.__listeners ||= []).push(fn); window.__emit = (msg) => window.__listeners.forEach((l) => l(msg, { tab: { id: 1 } })); } },
         // Fake streaming AI port: status, then the answer in a few chunks.

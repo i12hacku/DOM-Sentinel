@@ -11,6 +11,11 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 ## [Unreleased]
 
 ### Added
+- **Network** tab: every XHR and fetch call the tab makes since it last loaded (up to 300), newest first, with method, path, status, size and time. Filter by text, issues, failures, other origins or recorded bodies. Each request opens to its headers and a response body preview. The list refreshes live while the tab is open and starts over on a full page load (not on single-page-app route changes).
+- Response bodies of fetch and XMLHttpRequest calls are recorded by the page hook: JSON and text only, up to 50 KB each and 2 MB per tab. Responses are read from a clone, so the page behaves exactly as before.
+- New **API traffic** findings: bearer tokens, Basic-auth passwords and API keys sent from JavaScript; passwords, tokens, session IDs and email addresses in request URLs; API calls over plain HTTP from an HTTPS page; credentialed CORS that echoes the Origin or trusts `null`; `Access-Control-Allow-Origin: *` on authenticated calls; JSON responses without `nosniff`; and secrets in recorded response bodies. Bearer JWTs are decoded and checked like other JWTs.
+- Tokens, keys, cookies, passwords and session IDs are masked in the Network tab, in findings and in exports.
+- The Recon tab shows how many API calls were captured at scan time.
 - Live postMessage monitor: every incoming `message` event is recorded with its origin, sender (parent, opener, iframe or other), a size-capped preview of the data and a timestamp. `message` listeners registered with `window.addEventListener` are counted with a short preview of the handler. Anything that looks like a secret is masked before it is stored.
 - Console tab: **postMessage** filter that shows received messages (origin, sender, same/cross-origin) and registered listeners (whether the handler checks `event.origin`).
 - Scan findings for messages received from other origins (info; low for the opaque `null` origin), and for message listeners that are active while cross-origin messages arrive (low, linked to the "postMessage listener without an origin check" code finding).

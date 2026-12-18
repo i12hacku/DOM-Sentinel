@@ -4,7 +4,8 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
   analyzeHeaders, analyzeCookies, analyzeJwt, scanSecrets, scanCodePatterns,
-  extractEndpoints, analyzeLibraries, compareVersions, analyzeConsole, analyzePostMessages, ACTIVE_PROBES, mask
+  extractEndpoints, analyzeLibraries, compareVersions, analyzeConsole, analyzePostMessages, ACTIVE_PROBES, mask,
+  analyzeTraffic, trafficIssues, maskUrl, maskHeaderValue, maskSecrets
 } from "../../lib/rules.js";
 
 const titles = (findings) => findings.map((f) => f.title);
@@ -306,5 +307,127 @@ describe("analyzePostMessages", () => {
   test("postMessage entries don't trigger the console credential check", () => {
     const f = analyzeConsole([{ level: "postmessage", text: "message from x: {\"token\":\"abc…\"}" }]);
     assert.equal(find(f, /mention credentials/), undefined);
+  });
+});
+
+describe("API traffic", () => {
+  const PAGE = "https://shop.test/account";
+  const hl = (obj) => Object.entries(obj).map(([name, value]) => ({ name, value }));
+  const req = (over = {}) => ({ method: "GET", url: "https://shop.test/api/me", statusCode: 200, requestHeaders: [], responseHeaders: hl({ "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" }), ...over });
+  const rules = (entry) => trafficIssues(entry, PAGE).map((i) => i.rule);
+  const allText = (findings) => findings.map((f) => `${f.title}\n${f.evidence}`).join("\n");
+  const TOKEN = jwt({ alg: "HS256" }, { sub: "42", iat: 0, exp: 60 * 60 * 24 * 365 });
+  const GKEY = "AIza" + "Sy" + "B".repeat(33);
+
+  test("a clean same-origin JSON call produces nothing", () => {
+    assert.deepEqual(analyzeTraffic([req()], PAGE), []);
+  });
+
+  test("bearer tokens are flagged, masked, and JWTs are decoded", () => {
+    const e = req({ requestHeaders: hl({ Authorization: "Bearer " + TOKEN }) });
+    assert.deepEqual(rules(e), ["bearer"]);
+    const f = analyzeTraffic([e, e], PAGE);
+    const hit = find(f, /Bearer token sent from JavaScript to shop\.test/);
+    assert.equal(hit.severity, "low");
+    assert.equal(hit.category, "API traffic");
+    assert.ok(find(f, /Long-lived JWT in Authorization header/));
+    assert.ok(!allText(f).includes(TOKEN), "token must be masked");
+  });
+
+  test("basic auth and API key headers are flagged", () => {
+    assert.deepEqual(rules(req({ requestHeaders: hl({ Authorization: "Basic YWRtaW46aHVudGVyMg==" }) })), ["basic-auth"]);
+    const f = analyzeTraffic([req({ requestHeaders: hl({ "X-API-Key": "k_1234567890abcdef" }) })], PAGE);
+    assert.equal(find(f, /API key sent in a request header/).severity, "medium");
+    assert.ok(!allText(f).includes("k_1234567890abcdef"));
+    assert.deepEqual(rules(req({ requestHeaders: hl({ "X-CSRF-Token": "abcdefghijklmnop" }) })), []);
+  });
+
+  test("sensitive query parameters are flagged by kind and masked", () => {
+    const e = req({ url: "https://shop.test/api/login?password=hunter2hunter2&access_token=abcdef0123456789xyz&sid=0123456789abcdef&email=alice%40mail.test&page=2" });
+    assert.deepEqual(rules(e).sort(), ["query-email", "query-password", "query-session", "query-token"]);
+    const f = analyzeTraffic([e], PAGE);
+    assert.equal(find(f, /Password in API request URL/).severity, "high");
+    assert.equal(find(f, /Token or key in API request URL/).severity, "medium");
+    assert.equal(find(f, /Email address in API request URL/).severity, "low");
+    const text = allText(f);
+    for (const secret of ["hunter2hunter2", "abcdef0123456789xyz", "0123456789abcdef"]) assert.ok(!text.includes(secret), `${secret} must be masked`);
+    assert.ok(text.includes("page=2"), "harmless parameters stay readable");
+  });
+
+  test("short or harmless values in sensitive-looking parameters are ignored", () => {
+    assert.deepEqual(rules(req({ url: "https://shop.test/api/x?key=sort&user=bob&token=" })), []);
+  });
+
+  test("provider keys in the URL use the key's own severity", () => {
+    const f = analyzeTraffic([req({ url: `https://maps.test/api/js?key=${GKEY}` })], PAGE);
+    const hit = find(f, /Credential in API request URL to maps\.test/);
+    assert.equal(hit.severity, "medium");
+    assert.ok(!hit.evidence.includes(GKEY));
+    assert.equal(find(f, /Token or key in API request URL/), undefined, "not double-reported");
+  });
+
+  test("plain-HTTP API calls are high from HTTPS pages only", () => {
+    assert.ok(rules(req({ url: "http://api.shop.test/v1/cart" })).includes("plain-http"));
+    assert.ok(!trafficIssues(req({ url: "http://api.shop.test/v1/cart" }), "http://shop.test/").some((i) => i.rule === "plain-http"));
+    assert.ok(!rules(req({ url: "http://localhost:8080/api" })).includes("plain-http"));
+    assert.equal(find(analyzeTraffic([req({ url: "http://api.shop.test/v1/cart" })], PAGE), /plain HTTP/).severity, "high");
+  });
+
+  test("credentialed CORS that echoes the Origin is flagged, same-origin is not", () => {
+    const cors = (origin, acao, url = "https://api.shop.test/v1/me") => req({
+      url,
+      requestHeaders: hl({ Origin: origin }),
+      responseHeaders: hl({ "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Access-Control-Allow-Origin": acao, "Access-Control-Allow-Credentials": "true" })
+    });
+    assert.deepEqual(rules(cors("https://shop.test", "https://shop.test")), ["cors-reflect"]);
+    assert.deepEqual(rules(cors("https://api.shop.test", "https://api.shop.test")), []);
+    assert.deepEqual(rules(cors("null", "null")), ["cors-null"]);
+    assert.equal(find(analyzeTraffic([cors("null", "null")], PAGE), /trusts the "null" origin/).severity, "high");
+  });
+
+  test("Access-Control-Allow-Origin: * on authenticated calls is flagged", () => {
+    const e = req({ requestHeaders: hl({ Cookie: "sid=abcdef0123456789" }), responseHeaders: hl({ "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Access-Control-Allow-Origin": "*" }) });
+    assert.deepEqual(rules(e), ["cors-wildcard-auth"]);
+    assert.deepEqual(rules({ ...e, requestHeaders: [] }), []);
+  });
+
+  test("JSON responses without nosniff are grouped per host", () => {
+    const bare = (path) => req({ url: "https://shop.test" + path, responseHeaders: hl({ "Content-Type": "application/json; charset=utf-8" }) });
+    const f = analyzeTraffic([bare("/api/a"), bare("/api/b"), bare("/api/a")], PAGE);
+    const hit = find(f, /lack X-Content-Type-Options/);
+    assert.equal(hit.severity, "low");
+    assert.equal(f.filter((x) => /nosniff/.test(x.title)).length, 1);
+    assert.equal(hit.evidence.split("\n").filter((l) => l.startsWith("GET")).length, 2, "duplicate requests are listed once");
+    assert.deepEqual(rules({ ...bare("/x"), statusCode: 404 }), [], "only successful responses");
+    assert.deepEqual(rules({ ...bare("/x"), responseHeaders: hl({ "Content-Type": "image/png" }) }), []);
+  });
+
+  test("secrets in recorded response bodies are found with scanSecrets and masked", () => {
+    const AWS = "AKIA" + "QRSTUVWXYZ234567";
+    const e = req({ url: "https://shop.test/api/config", body: { text: `{"aws":"${AWS}","client_secret":"Zx9-qPl2-vB7w"}`, type: "application/json" } });
+    assert.deepEqual(rules(e), ["body-secret"]);
+    assert.equal(trafficIssues(e, PAGE)[0].severity, "high", "takes the worst secret's severity");
+    const f = analyzeTraffic([e], PAGE);
+    assert.equal(find(f, /AWS access key ID in an API response from shop\.test/).severity, "high");
+    assert.ok(find(f, /Hard-coded credential in an API response/));
+    assert.ok(f.every((x) => x.category === "API traffic"));
+    assert.ok(!allText(f).includes(AWS));
+    assert.ok(!f.map((x) => x.evidence).join("").includes("Zx9-qPl2-vB7w"));
+  });
+
+  test("the same secret in two responses from one host is one finding", () => {
+    const body = { text: `{"client_secret":"Zx9-qPl2-vB7w"}`, type: "application/json" };
+    const f = analyzeTraffic([req({ url: "https://shop.test/api/a", body }), req({ url: "https://shop.test/api/b", body })], PAGE);
+    const hits = f.filter((x) => /Hard-coded credential/.test(x.title));
+    assert.equal(hits.length, 1);
+    assert.match(hits[0].evidence, /api\/a.*api\/b/s);
+  });
+
+  test("masking helpers keep structure but hide values", () => {
+    assert.equal(maskHeaderValue("Authorization", "Bearer abcdefghijklmnopqrst"), "Bearer abcdef…qrst (20 chars)");
+    assert.equal(maskHeaderValue("Cookie", "theme=dark; sid=abcdefghijklmnopqrst"), "theme=dar…; sid=abcdef…qrst (20 chars)");
+    assert.equal(maskHeaderValue("Accept", "application/json"), "application/json");
+    assert.equal(maskUrl("https://u:supersecretpw@shop.test/a?q=shoes&token=abcdefghijklmnopqrst"), "https://u:supers…etpw (13 chars)@shop.test/a?q=shoes&token=abcdef…qrst (20 chars)");
+    assert.ok(!maskSecrets(`key: "${GKEY}"`).includes(GKEY));
   });
 });
