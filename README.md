@@ -62,7 +62,7 @@ The scanner is **fully local and deterministic**. AI is an optional extra: it ca
 - **JavaScript runner** with ready-made snippets (network requests, forms, storage dump, live DOM-sink monitor, `postMessage` listeners…). Inside the DevTools panel it can still run code on pages whose CSP blocks `eval`.
 - **Element inspector & editor:** point-and-click picker; read, edit, enable or unhide elements to check what the server re-validates.
 - **Recon view:** response headers, cookie flags, detected libraries, endpoints pulled from JS, scripts, storage and custom globals.
-- **Export** reports as Markdown, JSON or a self-contained **HTML report** (escaped, script-free, print-ready: use *Print → Save as PDF* for a PDF).
+- **Export** reports as Markdown, JSON, a self-contained **HTML report** (escaped, script-free, print-ready: use *Print → Save as PDF* for a PDF) or **SARIF 2.1.0** for code scanning tools such as GitHub (see [SARIF export](#sarif-export-and-github-code-scanning)).
 
 ### 🤖 Optional AI assistant
 - Explains and prioritises findings, with attack scenarios, likely false positives, DevTools verification steps and fixes.
@@ -123,6 +123,37 @@ python -m http.server 8765
 
 Open `http://localhost:8765/test/vulnerable-test-page.html?q=hello` and scan it. It also contains a web component with a hidden admin form, a same-origin iframe, and buttons that change the route without a reload.
 
+### SARIF export and GitHub code scanning
+
+**.sarif** (next to **Export .md** on the Findings tab) saves the scan as a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) log:
+
+- one rule per finding type (`category/normalised-title`, e.g. `security-headers/no-content-security-policy`), so the same issue on different pages or with different counts shares a rule;
+- levels: high → `error`, medium → `warning`, low and info → `note`, with `security-severity` 8.0 / 5.5 / 3.0 for high / medium / low so GitHub shows Critical/High/Medium/Low badges (info has none);
+- the page URL as the location (credential-like query values masked), the element selector as a logical location and the masked evidence as the snippet;
+- a stable `partialFingerprints` value from the same fingerprint the review workflow uses, so an alert keeps its identity across scans;
+- findings reviewed as *False positive* or *Accepted risk* carry a SARIF suppression; with a previous scan to compare against, each result has `baselineState` `new` or `unchanged`.
+
+To see the results in a repository's **Security → Code scanning** tab, commit the file and upload it from a workflow:
+
+```yaml
+# .github/workflows/dom-sentinel.yml
+on: push
+permissions:
+  security-events: write
+  contents: read
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security/dom-sentinel.sarif
+          category: dom-sentinel
+```
+
+or with the API: `gh api repos/OWNER/REPO/code-scanning/sarifs -f commit_sha=$(git rev-parse HEAD) -f ref=refs/heads/main -f sarif=$(gzip -c scan.sarif | base64 -w0)`. Findings belong to a page, not to a source file, so GitHub lists the alerts without a code preview.
+
 ## Development
 
 No dependencies to install, just Node.js 22 or newer.
@@ -166,6 +197,7 @@ GitHub Actions runs both on every push and pull request, and attaches an install
 | `manifest.json` | MV3 manifest: side panel, DevTools page, document-start console hook |
 | `background.js` | Service worker: orchestration, header capture, cookie and script analysis |
 | `lib/rules.js` | Pure analysis rules for headers, cookies, secrets, JWTs, libraries, endpoints and console |
+| `lib/rulepacks.js` | Validation and evaluation of custom JSON rule packs |
 | `lib/ai.js` | Optional Gemini client with auto model selection, retry/backoff and key failover |
 | `lib/compat.js` | Feature-detected Chrome/Firefox shims (webRequest options, side panel vs sidebar) |
 | `injected/page-agent.js` | On-demand DOM scanner, hidden-element engine, picker and editor |
@@ -214,6 +246,46 @@ GitHub Actions runs both on every push and pull request, and attaches an install
 - Cookies partitioned by Total Cookie Protection (third-party cookies stored per site) are not listed by the cookies API and are not checked.
 - `about:` pages and addons.mozilla.org cannot be scanned.
 
+## Custom rule packs
+
+A rule pack is a JSON file that adds your own checks to every scan, without changing any code. Import it from **Settings → Rule packs**, and turn packs on or off, or delete them, in the same place. Packs are stored in `chrome.storage.local`. They are data only: they can contain regular expressions and header and cookie requirements, never code. A full example that uses every rule kind is in [`examples/rule-packs/example-pack.json`](examples/rule-packs/example-pack.json).
+
+```json
+{
+  "formatVersion": 1,
+  "name": "Acme house rules",
+  "version": "1.0.0",
+  "description": "Optional.",
+  "author": "Optional.",
+  "category": "Optional default category for this pack's findings",
+  "rules": [
+    {
+      "id": "acme-token",
+      "kind": "source-regex",
+      "pattern": "\\bacme_live_[A-Za-z0-9]{24}\\b",
+      "severity": "high",
+      "title": "Acme token shipped to the browser",
+      "description": "What the finding means.",
+      "recommendation": "How to fix it."
+    }
+  ]
+}
+```
+
+Every rule has an `id` (letters, digits, `.`, `_`, `-`; unique in the pack), a `kind`, a `severity` (`high`, `medium`, `low` or `info`), and a `title`, `description` and `recommendation`. Optional on every rule: `category` (defaults to the pack's `category`, then the pack's name) and `pageUrl`, a regular expression the page URL must match for the rule to run. Findings from packs are labelled with the pack's name (the `pack` field in JSON exports) and the rule's `id` (`ruleId`).
+
+| Kind | Fields | Reports when |
+|---|---|---|
+| `source-regex` | `pattern`, `flags`, `in`: any of `scripts`, `html`, `storage`, `globals`, `console` (default: all), `maskMatch` (default `true`) | The pattern matches page sources: inline and external scripts; HTML comments, hidden inputs, meta tags and data attributes; localStorage and sessionStorage; config-like globals; console output. |
+| `header-required` | `header`, optional `pattern` and `flags`, `on`: `document` and/or `api` (default `document`) | The response header is missing, or its value doesn't match `pattern`. |
+| `header-forbidden` | `header`, optional `pattern` and `flags`, `on` | The response header is present (and, with a `pattern`, its value matches). |
+| `cookie-flags` | optional `cookie` (name pattern) and `flags`; `require`: `httpOnly`, `secure` (`true`/`false`), `sameSite` (`strict`, `lax`, `none`, `unspecified`, or a list), `maxAgeDays` | A matching cookie doesn't meet the requirements. |
+| `traffic-regex` | `pattern`, `flags`, `in`: any of `url`, `requestHeaders`, `responseHeaders`, `body` (default `url`, `body`), optional `url` (pattern the request URL must match), `methods`, `maskMatch` | The pattern matches captured XHR/fetch traffic (see the Network tab). |
+
+Matched values are masked in findings (`acme_l…K1l2 (34 chars)`). Set `maskMatch: false` for rules that match harmless text, such as hostnames; built-in secret formats in the surrounding text are masked either way.
+
+Limits, so a pack can't slow down or hang a scan: 64 KB per pack file, 100 rules per pack, 20 packs, 300 characters per pattern, flags limited to `i`, `m`, `s` and `u`, 20 matches per rule per source, 50 findings per pack, and the first 1,000,000 characters of each source. Patterns that are prone to catastrophic backtracking are refused at import: repeated groups that contain another repetition (`(a+)+`) or alternatives (`(a|ab)*`), backreferences, lookbehind and patterns that match an empty string. Import shows every problem with the rule it belongs to, for example `rules[2] (coop-required): "pattern" is not a valid regular expression: …`.
+
 ## Roadmap
 
 - [x] Shadow DOM and same-origin iframe scanning *(2.2.0)*
@@ -222,8 +294,8 @@ GitHub Actions runs both on every push and pull request, and attaches an install
 - [x] API traffic view (XHR / fetch headers and responses) *(2.3.0)*
 - [x] Open-redirect hints and postMessage live monitor *(2.3.0)*
 - [x] HTML report export *(2.3.0)*
-- [ ] Custom rule packs (JSON)
-- [ ] SARIF export
+- [x] Custom rule packs (JSON)
+- [x] SARIF export
 - [x] Firefox (MV3) support
 
 ## Contributing

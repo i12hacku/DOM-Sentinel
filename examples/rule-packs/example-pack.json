@@ -1,0 +1,88 @@
+{
+  "formatVersion": 1,
+  "name": "Example: Acme house rules",
+  "version": "1.0.0",
+  "description": "Shows every rule kind. Copy this file, change the patterns to match your organisation, and import it from Settings → Rule packs.",
+  "author": "DOM Sentinel",
+  "category": "Acme policy",
+  "rules": [
+    {
+      "id": "acme-internal-token",
+      "kind": "source-regex",
+      "pattern": "\\bacme_(live|test)_[A-Za-z0-9]{24}\\b",
+      "in": ["scripts", "html", "storage", "globals", "console"],
+      "severity": "high",
+      "title": "Acme internal API token shipped to the browser",
+      "description": "An Acme service token is readable by every visitor of this page.",
+      "recommendation": "Revoke the token in the Acme admin console and call the service from the backend instead."
+    },
+    {
+      "id": "staging-hostname",
+      "kind": "source-regex",
+      "pattern": "\\b[a-z0-9-]+\\.staging\\.acme\\.internal\\b",
+      "flags": "i",
+      "in": ["scripts", "html"],
+      "maskMatch": false,
+      "severity": "low",
+      "title": "Internal staging hostname referenced in client code",
+      "description": "Internal hostnames help attackers map private infrastructure.",
+      "recommendation": "Strip staging URLs from production builds."
+    },
+    {
+      "id": "coop-required",
+      "kind": "header-required",
+      "header": "Cross-Origin-Opener-Policy",
+      "pattern": "^same-origin",
+      "severity": "medium",
+      "title": "Cross-Origin-Opener-Policy is not same-origin",
+      "description": "Acme policy requires COOP: same-origin on every page so other sites can't keep a handle on our windows.",
+      "recommendation": "Send Cross-Origin-Opener-Policy: same-origin."
+    },
+    {
+      "id": "no-powered-by",
+      "kind": "header-forbidden",
+      "header": "X-Powered-By",
+      "on": ["document", "api"],
+      "severity": "low",
+      "title": "X-Powered-By header is sent",
+      "description": "Acme policy forbids framework banners on pages and APIs.",
+      "recommendation": "Disable the X-Powered-By header in the web framework."
+    },
+    {
+      "id": "session-cookie-flags",
+      "kind": "cookie-flags",
+      "cookie": "^(acme_session|sid)$",
+      "flags": "i",
+      "require": { "httpOnly": true, "secure": true, "sameSite": ["strict", "lax"], "maxAgeDays": 30 },
+      "severity": "medium",
+      "title": "Acme session cookie does not meet policy",
+      "description": "Session cookies must be HttpOnly, Secure, SameSite=Lax or Strict, and expire within 30 days.",
+      "recommendation": "Fix the cookie attributes where the session is created."
+    },
+    {
+      "id": "pii-in-api-response",
+      "kind": "traffic-regex",
+      "pattern": "\"(ssn|social_security_number|date_of_birth)\"\\s*:",
+      "flags": "i",
+      "in": ["body"],
+      "url": "/api/",
+      "maskMatch": false,
+      "severity": "medium",
+      "title": "Sensitive personal data field in an API response",
+      "description": "An API response sent to the browser contains a field Acme classifies as restricted personal data.",
+      "recommendation": "Remove the field from the response or return it only to the endpoints that need it."
+    },
+    {
+      "id": "debug-param",
+      "kind": "traffic-regex",
+      "pattern": "[?&](debug|trace)=(1|true)\\b",
+      "flags": "i",
+      "in": ["url"],
+      "maskMatch": false,
+      "severity": "info",
+      "title": "API called with a debug flag",
+      "description": "The page calls an API with a debug or trace parameter switched on.",
+      "recommendation": "Make sure debug output is disabled in production."
+    }
+  ]
+}

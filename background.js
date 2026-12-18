@@ -5,6 +5,7 @@ import {
 } from "./lib/rules.js";
 import { callAi, streamAi, explainPrompt, scriptPrompt, stripFences } from "./lib/ai.js";
 import { extraInfo, initiatorOf, isExtensionUrl, openSidePanelOnActionClick, bindActionToSidebar } from "./lib/compat.js";
+import { runPacks } from "./lib/rulepacks.js";
 
 const SEV_ORDER = { high: 0, medium: 1, low: 2, info: 3 };
 const MAX_EXTERNAL_SCRIPTS = 40;
@@ -499,6 +500,10 @@ async function scanTab(tabId, options) {
   await trafficReady;
   const apiCalls = withBodies(traffic.get(tabId) || [], main.bodies || []);
   findings.push(...analyzeTraffic(apiCalls, page.url));
+
+  // Custom rule packs (Settings → Rule packs): enabled packs run on every scan.
+  const { rulePacks } = await chrome.storage.local.get("rulePacks").catch(() => ({}));
+  findings.push(...runPacks(rulePacks, { url: page.url, sources, headers: headers?.headers || null, cookies, traffic: apiCalls }));
 
   const endpoints = extractEndpoints(sources, page.url);
   const interestingEndpoints = endpoints.filter((e) => e.interesting && !e.external);
