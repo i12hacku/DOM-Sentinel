@@ -1119,7 +1119,15 @@ function exportReport(kind) {
   const host = new URL(r.url).hostname.replace(/[^a-z0-9.-]/gi, "_");
   const stamp = r.scannedAt.slice(0, 19).replace(/[:T]/g, "-");
   if (kind === "md") download(`scan-${host}-${stamp}.md`, toMarkdown(r), "text/markdown");
-  else {
+  else if (kind === "html") {
+    if (!globalThis.DomSentinelReport) return setStatus("The HTML report builder didn't load. Reload the panel.", true);
+    let version = "";
+    try { version = chrome.runtime.getManifest().version; } catch (_) { /* not available */ }
+    const html = globalThis.DomSentinelReport.buildHtmlReport(r, {
+      statusOf, isNew, labels: TRIAGE, dismissed: [...DISMISSED], diff: state.diff, version
+    });
+    download(`scan-${host}-${stamp}.html`, html, "text/html");
+  } else {
     const d = state.diff;
     const withReviews = {
       ...r,
@@ -1151,6 +1159,7 @@ function wire() {
   $("clearTriage").addEventListener("click", clearSiteTriage);
   $("clearHistory").addEventListener("click", clearSiteHistory);
   $("exportMd").addEventListener("click", () => exportReport("md"));
+  $("exportHtml").addEventListener("click", () => exportReport("html"));
   $("exportJson").addEventListener("click", () => exportReport("json"));
 
   $("onlyInteresting").addEventListener("change", renderHidden);

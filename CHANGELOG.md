@@ -11,6 +11,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 ## [Unreleased]
 
 ### Added
+
+- **HTML report export** (**.html** next to **Export .md** on the Findings tab): one self-contained, printable document with the severity bar, changes since the last scan, open findings grouped by severity and category (with review and "New" labels), dismissed and fixed findings, and a recon appendix. Every page-derived string is HTML-escaped and a Content-Security-Policy blocks scripts, so a scanned page can't inject code into the report. Use **Print → Save as PDF** for a PDF.
 - **Network** tab: every XHR and fetch call the tab makes since it last loaded (up to 300), newest first, with method, path, status, size and time. Filter by text, issues, failures, other origins or recorded bodies. Each request opens to its headers and a response body preview. The list refreshes live while the tab is open and starts over on a full page load (not on single-page-app route changes).
 - Response bodies of fetch and XMLHttpRequest calls are recorded by the page hook: JSON and text only, up to 50 KB each and 2 MB per tab. Responses are read from a clone, so the page behaves exactly as before.
 - New **API traffic** findings: bearer tokens, Basic-auth passwords and API keys sent from JavaScript; passwords, tokens, session IDs and email addresses in request URLs; API calls over plain HTTP from an HTTPS page; credentialed CORS that echoes the Origin or trusts `null`; `Access-Control-Allow-Origin: *` on authenticated calls; JSON responses without `nosniff`; and secrets in recorded response bodies. Bearer JWTs are decoded and checked like other JWTs.
@@ -21,6 +23,7 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 - Scan findings for messages received from other origins (info; low for the opaque `null` origin), and for message listeners that are active while cross-origin messages arrive (low, linked to the "postMessage listener without an origin check" code finding).
 - Open-redirect hints: links, forms, form fields and the page URL carrying `redirect`, `redirect_uri`, `next`, `url`, `return`, `returnUrl`, `continue`, `dest` or `goto` with an absolute or `//` URL (low; medium on login, logout and OAuth paths), with steps to test safely. Shadow DOM and same-origin frames are covered.
 - Trusted Types check: info finding when a CSP exists without `require-trusted-types-for 'script'`.
+
 
 ## [2.2.0] - 2026-11-07
 
