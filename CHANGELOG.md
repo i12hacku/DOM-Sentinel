@@ -10,6 +10,10 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- **SARIF export** (**.sarif** next to **Export .md** on the Findings tab): a SARIF 2.1.0 log for code scanning tools such as GitHub. One rule per finding type, levels and `security-severity` mapped from DOM Sentinel severities, the page URL (with credential-like query values masked) and element selector as locations, stable fingerprints shared with the review workflow, suppressions for findings reviewed as false positive or accepted risk, and `baselineState` (new / unchanged) when a previous scan exists. The README shows how to upload it to GitHub code scanning.
+
 ## [2.3.0] - 2026-12-19
 
 ### Added
