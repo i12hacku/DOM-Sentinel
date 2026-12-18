@@ -661,7 +661,21 @@ async function refreshLogs() {
   } catch (e) { setStatus(e.message, true); }
 }
 
-const LEVEL_NAMES = { "csp-violation": "CSP", "resource-error": "load fail", uncaught: "uncaught", unhandledrejection: "rejection" };
+const LEVEL_NAMES = { postmessage: "message", "csp-violation": "CSP", "resource-error": "load fail", uncaught: "uncaught", unhandledrejection: "rejection" };
+
+// One postMessage entry from the console hook. Page data goes through text nodes only.
+function renderPm(l) {
+  const p = l.pm;
+  const count = l.count > 1 ? ` ×${l.count}` : "";
+  if (p.kind === "listener") {
+    return h("span", { class: "pm" },
+      h("span", { class: "pm-head" }, h("b", { text: "listener registered" }), p.checksOrigin ? h("span", { class: "pm-tag ok", text: "checks origin" }) : h("span", { class: "pm-tag warn", text: "no origin check seen" }), count),
+      h("code", { class: "pm-data", text: p.preview || "" }));
+  }
+  return h("span", { class: "pm" },
+    h("span", { class: "pm-head" }, h("b", { text: p.origin || "(empty origin)" }), h("span", { class: `pm-tag ${p.sameOrigin ? "" : "warn"}`, text: p.sameOrigin ? "same origin" : "cross-origin" }), h("span", { class: "pm-tag", text: `from ${p.source || "other"}` }), h("span", { class: "meta", text: `${p.type || ""}${p.size ? ", " + p.size + " chars" : ""}${count}` })),
+    h("code", { class: "pm-data", text: p.preview || "" }));
+}
 
 function renderLogs() {
   const level = $("logLevel").value;
@@ -669,10 +683,11 @@ function renderLogs() {
     (level === "error" && /error|uncaught|unhandled/.test(l.level)) ||
     (level === "csp" && l.level === "csp-violation") ||
     (level === "warn" && l.level === "warn") ||
+    (level === "postmessage" && l.level === "postmessage") ||
     (level === "log" && /^(log|info|debug)$/.test(l.level));
   const box = $("logs");
   box.replaceChildren(...state.logs.filter(match).slice(-300).map((l) =>
-    h("div", { class: `log ${l.level}`, title: new Date(l.ts).toLocaleTimeString() }, h("span", { class: "lvl", text: LEVEL_NAMES[l.level] || l.level }), h("span", { text: l.text }))));
+    h("div", { class: `log ${l.level}`, title: new Date(l.ts).toLocaleTimeString() }, h("span", { class: "lvl", text: LEVEL_NAMES[l.level] || l.level }), l.pm ? renderPm(l) : h("span", { text: l.text }))));
   box.scrollTop = box.scrollHeight;
 }
 

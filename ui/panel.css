@@ -355,6 +355,14 @@ textarea.code, .out, pre { font-family: var(--code); font-size: 11.5px; line-hei
 .log.warn .lvl { color: var(--medium); }
 .log.warn { background: color-mix(in srgb, var(--medium) 6%, transparent); }
 .log.csp-violation .lvl { color: var(--cobalt); }
+.log.postmessage .lvl { color: var(--cobalt); }
+.log .pm { display: grid; gap: 2px; min-width: 0; }
+.log .pm-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.log .pm-head b { font-weight: 600; word-break: break-all; }
+.log .pm-tag { font: 500 10.5px/1.5 var(--display); padding: 0 5px; border: 1px solid var(--rule); border-radius: 3px; color: var(--ink-2); }
+.log .pm-tag.warn { color: var(--medium); border-color: color-mix(in srgb, var(--medium) 45%, transparent); }
+.log .pm-tag.ok { color: var(--ink-2); }
+.log .pm-data { color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
 
 /* ---------- misc ---------- */
 

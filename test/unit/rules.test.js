@@ -4,7 +4,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
   analyzeHeaders, analyzeCookies, analyzeJwt, scanSecrets, scanCodePatterns,
-  extractEndpoints, analyzeLibraries, compareVersions, analyzeConsole, ACTIVE_PROBES, mask
+  extractEndpoints, analyzeLibraries, compareVersions, analyzeConsole, analyzePostMessages, ACTIVE_PROBES, mask
 } from "../../lib/rules.js";
 
 const titles = (findings) => findings.map((f) => f.title);
@@ -28,7 +28,7 @@ describe("analyzeHeaders", () => {
 
   test("a strict policy produces no CSP or framing findings", () => {
     const f = analyzeHeaders(headers({
-      "Content-Security-Policy": "default-src 'self'; script-src 'nonce-abc' 'strict-dynamic'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
+      "Content-Security-Policy": "default-src 'self'; script-src 'nonce-abc' 'strict-dynamic'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'",
       "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -235,5 +235,76 @@ describe("ACTIVE_PROBES validators", () => {
     const text = "User-agent: *\nDisallow: /admin\nDisallow: /internal/";
     assert.equal(p.test(text), true);
     assert.equal(p.evidence(text), "Disallow: /admin\nDisallow: /internal/");
+  });
+});
+
+describe("Trusted Types (analyzeHeaders)", () => {
+  const tt = (f) => find(f, /Trusted Types/);
+
+  test("reports info when a CSP exists without require-trusted-types-for", () => {
+    const f = analyzeHeaders(headers({ "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'" }), "https://shop.test/", null);
+    assert.equal(tt(f).severity, "info");
+    assert.match(tt(f).recommendation, /require-trusted-types-for 'script'/);
+  });
+
+  test("reports nothing when require-trusted-types-for 'script' is present", () => {
+    const f = analyzeHeaders(headers({ "Content-Security-Policy": "default-src 'self'; require-trusted-types-for 'script'; trusted-types app" }), "https://shop.test/", null);
+    assert.equal(tt(f), undefined);
+  });
+
+  test("also checks a <meta> CSP, and stays quiet when there is no CSP at all", () => {
+    assert.ok(tt(analyzeHeaders(headers({}), "https://shop.test/", "default-src 'self'")));
+    assert.equal(tt(analyzeHeaders(headers({}), "https://shop.test/", null)), undefined);
+  });
+});
+
+describe("analyzePostMessages", () => {
+  const msg = (origin, source = "iframe", extra = {}) => ({ level: "postmessage", text: "m", pm: { kind: "message", origin, source, preview: "hello", ...extra } });
+  const listener = (preview, checksOrigin = false) => ({ level: "postmessage", text: "l", pm: { kind: "listener", preview, checksOrigin } });
+  const page = "https://shop.test/app";
+
+  test("no findings for same-origin messages only", () => {
+    assert.deepEqual(analyzePostMessages([msg("https://shop.test"), listener("function(e){}")], page), []);
+  });
+
+  test("no findings without logs, or for a bad page URL", () => {
+    assert.deepEqual(analyzePostMessages([], page), []);
+    assert.deepEqual(analyzePostMessages([msg("https://evil.test")], "not a url"), []);
+  });
+
+  test("cross-origin messages are info, grouped by origin with counts", () => {
+    const f = analyzePostMessages([msg("https://widget.test"), { ...msg("https://widget.test"), count: 4 }, msg("https://ads.test", "parent")], page);
+    assert.equal(f.length, 1);
+    assert.equal(f[0].severity, "info");
+    assert.match(f[0].title, /^6 postMessage\(s\) received from 2 other origin/);
+    assert.match(f[0].evidence, /https:\/\/widget\.test \(iframe\) ×5/);
+  });
+
+  test("messages from the opaque origin null are low", () => {
+    const f = analyzePostMessages([msg("null")], page);
+    assert.equal(f[0].severity, "low");
+  });
+
+  test("listeners present while cross-origin messages arrive → low, pointing at the code finding", () => {
+    const f = analyzePostMessages([listener("function (e) { out.innerHTML = e.data; }"), listener("e => { if (e.origin !== x) return; }", true), msg("https://evil.test")], page, { codeNoOriginCheck: true });
+    const l = find(f, /listener\(s\) active/);
+    assert.equal(l.severity, "low");
+    assert.match(l.title, /^2 message listener/);
+    assert.match(l.description, /1 of them with no visible event\.origin check/);
+    assert.match(l.description, /postMessage listener without an origin check/);
+  });
+
+  test("uses opts.listenerCount when more listeners registered than were logged", () => {
+    const f = analyzePostMessages([msg("https://evil.test")], page, { listenerCount: 3 });
+    assert.match(find(f, /listener\(s\) active/).title, /^3 message listener/);
+  });
+
+  test("no listener finding when nothing listens", () => {
+    assert.equal(find(analyzePostMessages([msg("https://evil.test")], page), /listener/), undefined);
+  });
+
+  test("postMessage entries don't trigger the console credential check", () => {
+    const f = analyzeConsole([{ level: "postmessage", text: "message from x: {\"token\":\"abc…\"}" }]);
+    assert.equal(find(f, /mention credentials/), undefined);
   });
 });

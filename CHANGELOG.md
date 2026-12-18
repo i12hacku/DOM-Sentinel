@@ -10,6 +10,13 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+- Live postMessage monitor: every incoming `message` event is recorded with its origin, sender (parent, opener, iframe or other), a size-capped preview of the data and a timestamp. `message` listeners registered with `window.addEventListener` are counted with a short preview of the handler. Anything that looks like a secret is masked before it is stored.
+- Console tab: **postMessage** filter that shows received messages (origin, sender, same/cross-origin) and registered listeners (whether the handler checks `event.origin`).
+- Scan findings for messages received from other origins (info; low for the opaque `null` origin), and for message listeners that are active while cross-origin messages arrive (low, linked to the "postMessage listener without an origin check" code finding).
+- Open-redirect hints: links, forms, form fields and the page URL carrying `redirect`, `redirect_uri`, `next`, `url`, `return`, `returnUrl`, `continue`, `dest` or `goto` with an absolute or `//` URL (low; medium on login, logout and OAuth paths), with steps to test safely. Shadow DOM and same-origin frames are covered.
+- Trusted Types check: info finding when a CSP exists without `require-trusted-types-for 'script'`.
+
 ## [2.2.0] - 2026-11-07
 
 ### Added

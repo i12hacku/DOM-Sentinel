@@ -432,6 +432,80 @@
     }
   }
 
+  // ---------- open-redirect hints ----------
+
+  const REDIRECT_PARAMS = new Set(["redirect", "redirect_uri", "redirect_url", "redirecturl", "redirecturi", "next", "url", "return", "returnurl", "return_url", "returnto", "return_to", "continue", "dest", "destination", "goto"]);
+  const AUTH_PATH = /(^|\/)(log-?in|log-?out|sign-?in|sign-?out|sign-?on|sso|auth|authori[sz]e|oauth2?|openid|connect|callback|session|account\/login)(\/|$|\.|\?)/i;
+  // Absolute URL (scheme://), protocol-relative (//host) or the backslash variants browsers normalise.
+  const ABSOLUTE_TARGET = /^\s*([a-z][a-z0-9+.-]*:\/\/|[\\/]{2}|[a-z][a-z0-9+.-]*:[\\/]{2})/i;
+
+  function redirectParams(urlLike, base) {
+    let u;
+    try { u = new URL(urlLike, base); } catch (_) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const hits = [];
+    const check = (k, v, where) => {
+      if (REDIRECT_PARAMS.has(k.toLowerCase()) && ABSOLUTE_TARGET.test(v)) hits.push({ k, v, where });
+    };
+    u.searchParams.forEach((v, k) => check(k, v, "query"));
+    const hash = u.hash.slice(1);
+    if (hash.includes("=")) {
+      try { new URLSearchParams(hash.replace(/^[!/]*[^?]*\?/, "").replace(/^[!/]+/, "")).forEach((v, k) => check(k, v, "fragment")); } catch (_) { /* ignore */ }
+    }
+    return hits.length ? { u, hits } : null;
+  }
+
+  function scanOpenRedirects(findings) {
+    const items = [];
+    const seen = new Set();
+    const addItem = (kind, el, u, hits, extraAuth = false) => {
+      for (const { k, v, where } of hits) {
+        const key = `${u.origin}${u.pathname}|${k}|${v}`;
+        if (seen.has(key) || items.length >= 40) continue;
+        seen.add(key);
+        let target = "";
+        try { target = new URL(v.trim().replace(/^[\\/]{2}/, "https://"), location.href).host; } catch (_) { target = ""; }
+        items.push({ kind, el, u, k, v, where, target, auth: extraAuth || AUTH_PATH.test(u.pathname) });
+      }
+    };
+
+    const page = redirectParams(location.href, location.href);
+    if (page) addItem("page URL", null, page.u, page.hits);
+
+    for (const a of qsa("a[href], area[href]").slice(0, 5000)) {
+      const r = redirectParams(a.getAttribute("href"), a.baseURI);
+      if (r) addItem("link", a, r.u, r.hits);
+    }
+    for (const form of qsa("form").slice(0, 200)) {
+      const action = form.getAttribute("action") || location.href;
+      const r = redirectParams(action, form.baseURI);
+      const isLogin = Boolean(form.querySelector("input[type=password]"));
+      if (r) addItem("form action", form, r.u, r.hits, isLogin);
+      // Redirect target carried as a form field (hidden or not).
+      for (const input of form.querySelectorAll("input[name]")) {
+        if (!REDIRECT_PARAMS.has(input.name.toLowerCase()) || !ABSOLUTE_TARGET.test(input.value || "")) continue;
+        let u;
+        try { u = new URL(action, form.baseURI); } catch (_) { continue; }
+        addItem("form field", form, u, [{ k: input.name, v: input.value, where: "form field" }], isLogin);
+      }
+    }
+
+    for (const it of items) {
+      const where = it.kind === "page URL" ? "the page URL" : `a ${it.kind}`;
+      const sev = it.auth ? "medium" : "low";
+      const shown = clip(`${it.u.origin}${it.u.pathname}${it.u.search}`, 300);
+      findings.push({
+        category: "Open redirect hints",
+        severity: sev,
+        title: `Redirect parameter "${it.k}" with an absolute URL in ${where}${it.auth ? " (login/logout/OAuth path)" : ""}`,
+        description: `${it.where === "form field" ? "A form field" : `The ${it.where} parameter`} "${it.k}" on ${it.u.pathname} carries ${it.target ? `a URL pointing to ${it.target}` : "an absolute URL"}. If the server redirects to this value without checking it, the parameter is an open redirect${it.auth ? ". On a login, logout or OAuth path this can leak authorization codes or tokens, or make phishing look legitimate" : " that can be used for phishing or to chain other bugs"}.`,
+        evidence: `${it.k} = ${clip(it.v, 200)}\n${it.kind}: ${shown}${it.el ? `\n${clip(it.el.outerHTML, 300)}` : ""}`,
+        selector: it.el ? cssPath(it.el) : undefined,
+        recommendation: `Test safely: replace the value with a harmless external domain you control (e.g. ${it.k}=https://your-domain.example/dta-test, then //your-domain.example) and check where the browser ends up after ${it.kind === "link" ? "following the link" : it.kind === "page URL" ? "loading the URL" : "submitting the form"}${it.auth ? " and logging in/out" : ""}. Don't use a third party's site as the target. Fix: only allow relative paths or an exact allow-list of hosts.`
+      });
+    }
+  }
+
   function scanStorage(findings, sources) {
     const out = { localStorage: [], sessionStorage: [] };
     for (const area of ["localStorage", "sessionStorage"]) {
@@ -495,6 +569,7 @@
     scanLinksAndHandlers(findings);
     scanResources(findings);
     scanReflection(findings);
+    scanOpenRedirects(findings);
     const storage = scanStorage(findings, sources);
     const cspMeta = document.querySelector("meta[http-equiv='Content-Security-Policy' i]");
 

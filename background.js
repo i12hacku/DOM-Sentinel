@@ -1,6 +1,6 @@
 import {
   analyzeHeaders, analyzeCookies, scanSecrets, scanCodePatterns, extractEndpoints,
-  analyzeLibraries, analyzeConsole, ACTIVE_PROBES
+  analyzeLibraries, analyzeConsole, analyzePostMessages, ACTIVE_PROBES
 } from "./lib/rules.js";
 import { callAi, streamAi, explainPrompt, scriptPrompt, stripFences } from "./lib/ai.js";
 
@@ -195,6 +195,10 @@ function collectMainWorld() {
   });
 
   out.logs = (w.__DTA_HOOK__?.logs || []).slice(-300);
+  // postMessage entries can be evicted by the 300 slice; always include them.
+  const pmLogs = (w.__DTA_HOOK__?.logs || []).slice(0, -300).filter((l) => l.level === "postmessage");
+  if (pmLogs.length) out.logs = [...pmLogs, ...out.logs];
+  out.pmListeners = w.__DTA_HOOK__?.pmListeners || 0;
   return out;
 }
 
@@ -293,9 +297,14 @@ async function scanTab(tabId, options) {
   }));
 
   findings.push(...scanSecrets(sources));
-  findings.push(...scanCodePatterns(sources));
+  const codeFindings = scanCodePatterns(sources);
+  findings.push(...codeFindings);
   findings.push(...analyzeLibraries(main.libraries || []));
   findings.push(...analyzeConsole(main.logs || []));
+  findings.push(...analyzePostMessages(main.logs || [], page.url, {
+    listenerCount: main.pmListeners,
+    codeNoOriginCheck: codeFindings.some((f) => /postMessage listener without an origin check/.test(f.title))
+  }));
 
   const endpoints = extractEndpoints(sources, page.url);
   const interestingEndpoints = endpoints.filter((e) => e.interesting && !e.external);
