@@ -524,3 +524,17 @@ body:not(.devtools) .devtools-only { display: none; }
   padding: 7px 9px;
   max-height: 320px; overflow: auto;
 }
+
+/* ---------- rule packs (Settings) ---------- */
+.pack-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.pack { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 8px 10px; }
+.pack.is-off { opacity: 0.65; }
+.pack-head { display: flex; align-items: center; gap: 8px; }
+.pack-toggle { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 6px; }
+.pack-name { font-weight: 600; color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+.pack-desc { margin: 4px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.pack-meta { margin: 4px 0 0; overflow-wrap: anywhere; }
+.pack-empty { padding: 2px; }
+.pack-errors { border: 1px solid color-mix(in srgb, var(--high) 50%, transparent); border-radius: var(--r-md); padding: 8px 10px; margin: 8px 0; color: var(--ink); background: color-mix(in srgb, var(--high) 8%, var(--sheet)); }
+.pack-errors-title { margin: 0 0 4px; font-weight: 600; color: var(--high); }
+.pack-errors ul { margin: 0; padding-left: 18px; font: 12px/1.45 var(--code); overflow-wrap: anywhere; }

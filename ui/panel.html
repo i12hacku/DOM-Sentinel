@@ -201,6 +201,14 @@
       <h2 class="section-title">Scan history</h2>
       <p class="lede">The last two scans of each page are kept in this browser so new scans can show what's new and what's fixed.</p>
       <div class="toolbar"><button id="clearHistory" class="btn">Delete scan history for this site</button></div>
+      <h2 class="section-title">Rule packs</h2>
+      <p class="lede">Add your own checks from JSON rule packs: patterns to look for in page code, storage and API traffic, plus required or forbidden headers and cookie flags. Enabled packs run on every scan. Packs are data only; they can't run code.</p>
+      <div class="toolbar">
+        <button id="importPack" class="btn">Import rule pack…</button>
+        <input type="file" id="packFile" accept=".json,application/json" hidden>
+      </div>
+      <div id="packErrors" class="pack-errors" role="alert" hidden></div>
+      <ul id="packList" class="pack-list" aria-label="Installed rule packs"></ul>
       <h2 class="section-title">What gets checked</h2>
       <p class="lede">Passive scans read this page, its response headers, cookies and scripts. Active checks also request a handful of well-known paths on the same origin. Only test sites you own or are authorised to test.</p>
     </section>

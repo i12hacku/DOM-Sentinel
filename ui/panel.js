@@ -1072,6 +1072,77 @@ async function saveSettings() {
   $("settingsStatus").textContent = `Saved ${keys.length} key(s) locally.`;
 }
 
+// ---------- rule packs ----------
+// Stored in chrome.storage.local as "rulePacks": [{ id, enabled, fileName, importedAt, pack }].
+// background.js runs the enabled ones on every scan. Pack text is page-independent
+// but still user-supplied, so it is rendered with h()/textContent only.
+
+const rulePacksLib = () => import("../lib/rulepacks.js");
+
+async function loadPacks() {
+  try { return (await chrome.storage.local.get("rulePacks")).rulePacks || []; } catch (_) { return []; }
+}
+
+function showPackErrors(title, errors = []) {
+  const box = $("packErrors");
+  box.hidden = !title;
+  box.replaceChildren(...(title ? [h("p", { class: "pack-errors-title", text: title }), errors.length ? h("ul", {}, errors.map((e) => h("li", { text: e }))) : null] : []));
+}
+
+async function importPack(file) {
+  if (!file) return;
+  const { validatePack, PACK_LIMITS } = await rulePacksLib();
+  if (file.size > PACK_LIMITS.maxPackBytes) { showPackErrors(`${file.name} was not imported.`, [`The file is ${Math.round(file.size / 1024)} KB; rule packs are limited to ${PACK_LIMITS.maxPackBytes / 1024} KB.`]); return; }
+  const result = validatePack(await file.text());
+  if (!result.ok) { showPackErrors(`${file.name} was not imported. Fix these problems and try again:`, result.errors); return; }
+  const packs = await loadPacks();
+  const existing = packs.findIndex((p) => p.pack?.name === result.pack.name);
+  if (existing < 0 && packs.length >= PACK_LIMITS.maxPacks) { showPackErrors(`${file.name} was not imported.`, [`You can install up to ${PACK_LIMITS.maxPacks} rule packs. Delete one first.`]); return; }
+  const entry = { id: existing >= 0 ? packs[existing].id : `pack-${Date.now().toString(36)}`, enabled: existing >= 0 ? packs[existing].enabled : true, fileName: file.name.slice(0, 120), importedAt: new Date().toISOString(), pack: result.pack };
+  if (existing >= 0) packs[existing] = entry; else packs.push(entry);
+  await chrome.storage.local.set({ rulePacks: packs });
+  showPackErrors(null);
+  $("settingsStatus").textContent = `${existing >= 0 ? "Updated" : "Imported"} rule pack "${result.pack.name}" (${result.pack.rules.length} rule${result.pack.rules.length === 1 ? "" : "s"}). It runs on the next scan.`;
+  renderPacks(packs);
+}
+
+async function updatePack(id, change) {
+  const packs = await loadPacks();
+  const i = packs.findIndex((p) => p.id === id);
+  if (i < 0) return;
+  const name = packs[i].pack?.name || "pack";
+  if (change === "delete") {
+    if (!confirm(`Delete rule pack "${name}"?`)) return;
+    packs.splice(i, 1);
+    $("settingsStatus").textContent = `Deleted rule pack "${name}".`;
+  } else {
+    packs[i].enabled = change === "enable";
+    $("settingsStatus").textContent = `Rule pack "${name}" ${packs[i].enabled ? "enabled" : "disabled"}. Scan again to update findings.`;
+  }
+  await chrome.storage.local.set({ rulePacks: packs });
+  renderPacks(packs);
+}
+
+async function renderPacks(packs) {
+  packs ||= await loadPacks();
+  const list = $("packList");
+  if (!packs.length) { list.replaceChildren(h("li", { class: "pack-empty note", text: "No rule packs installed. Start from examples/rule-packs/example-pack.json in the DOM Sentinel repository." })); return; }
+  list.replaceChildren(...packs.map((entry) => {
+    const p = entry.pack || {};
+    const rules = Array.isArray(p.rules) ? p.rules : [];
+    const kinds = [...new Set(rules.map((r) => r.kind))].join(", ");
+    return h("li", { class: `pack${entry.enabled ? "" : " is-off"}` },
+      h("div", { class: "pack-head" },
+        h("label", { class: "check pack-toggle", title: entry.enabled ? "Disable this pack" : "Enable this pack" },
+          h("input", { type: "checkbox", checked: entry.enabled, onchange: (e) => updatePack(entry.id, e.target.checked ? "enable" : "disable") }),
+          h("span", { class: "pack-name", text: p.name || "Unnamed pack" })),
+        p.version ? h("span", { class: "badge quiet", text: `v${p.version}` }) : null,
+        h("button", { class: "btn quiet small pack-delete", text: "Delete", "aria-label": `Delete rule pack ${p.name || ""}`, onclick: () => updatePack(entry.id, "delete") })),
+      p.description ? h("p", { class: "pack-desc", text: p.description }) : null,
+      h("p", { class: "note pack-meta", text: `${rules.length} rule${rules.length === 1 ? "" : "s"}${kinds ? ` (${kinds})` : ""}${p.author ? ` · by ${p.author}` : ""} · ${entry.fileName || "imported"}${entry.importedAt ? ` · ${new Date(entry.importedAt).toLocaleDateString()}` : ""}` }));
+  }));
+}
+
 // ---------- export ----------
 
 function toMarkdown(r) {
@@ -1158,6 +1229,8 @@ function wire() {
   $("triageView").addEventListener("change", (e) => { state.view = e.target.value; renderFindings(); });
   $("clearTriage").addEventListener("click", clearSiteTriage);
   $("clearHistory").addEventListener("click", clearSiteHistory);
+  $("importPack").addEventListener("click", () => $("packFile").click());
+  $("packFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; importPack(f).catch((err) => showPackErrors("Could not import the rule pack.", [err.message])); });
   $("exportMd").addEventListener("click", () => exportReport("md"));
   $("exportHtml").addEventListener("click", () => exportReport("html"));
   $("exportJson").addEventListener("click", () => exportReport("json"));
@@ -1253,6 +1326,7 @@ async function init() {
   }
   wire();
   await loadSettings();
+  renderPacks();
   await resolveTarget();
 }
 
