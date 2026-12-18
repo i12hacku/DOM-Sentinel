@@ -2,12 +2,13 @@
 
 # ⛨ DOM Sentinel
 
-**A Chrome DevTools extension for client-side web security analysis.**
+**A DevTools extension for Chrome, Edge, Brave and Firefox for client-side web security analysis.**
 
 Find leaked secrets, hidden functionality, weak security headers, insecure cookies and DOM-XSS hints on any page, right inside DevTools.
 
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?logo=googlechrome&logoColor=white)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-brightgreen)
+![Firefox 128+](https://img.shields.io/badge/Firefox-128%2B-FF7139?logo=firefoxbrowser&logoColor=white)
 ![No build step](https://img.shields.io/badge/build-none-lightgrey)
 ![AI optional](https://img.shields.io/badge/AI-optional%20(Gemini)-8E75B2)
 
@@ -21,7 +22,7 @@ DOM Sentinel is a Manifest V3 browser extension for **developers, QA engineers a
 
 It runs in two places:
 
-- **Side panel:** stays open while you browse.
+- **Side panel** (a sidebar in Firefox): stays open while you browse.
 - **DevTools → "Security" tab:** full DevTools integration (`$0`, `inspect()`, `getEventListeners()`), plus a **Security** sidebar in the Elements panel.
 
 The scanner is **fully local and deterministic**. AI is an optional extra: it can explain and prioritise findings or write custom DevTools scripts, using your own Google Gemini API key.
@@ -72,11 +73,18 @@ The scanner is **fully local and deterministic**. AI is an optional extra: it ca
 
 ## Installation
 
+| Browser | Minimum | How |
+| --- | --- | --- |
+| Chrome, Edge, Brave (and other Chromium browsers) | Chromium 116 | Load the repo folder unpacked (below) |
+| Firefox | 128 | Build `dist/firefox`, then load it as a temporary add-on ([Firefox](#firefox-128-or-newer)) |
+
 ```bash
 git clone https://github.com/i12hacku/DOM-Sentinel.git
 ```
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
+### Chrome, Edge, Brave
+
+1. Open `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`) and turn on **Developer mode**.
 2. Click **Load unpacked** and select the cloned folder.
 3. **Reload any tabs that were already open**, so console capture starts at page load.
 
@@ -95,7 +103,7 @@ npm run build:firefox
 3. Open `about:addons` → **DOM Sentinel** → **Permissions** and make sure **Access your data for all websites** is on.
 4. Reload any tabs that were already open.
 
-The toolbar icon toggles the **sidebar** (Firefox's side panel), and the **Security** tab appears in DevTools as on Chrome. Temporary add-ons are removed when Firefox restarts. Each CI run also attaches `dom-sentinel-firefox-<version>.zip`.
+The toolbar icon toggles the **sidebar** (Firefox's side panel). The DevTools **Security** tab is registered as on Chrome. Temporary add-ons are removed when Firefox restarts. Each CI run also attaches `dom-sentinel-firefox-<version>.zip`.
 
 ## Usage
 
@@ -195,7 +203,7 @@ GitHub Actions runs both on every push and pull request, and attaches an install
 - Findings are heuristic. Always confirm them manually before reporting.
 - Library vulnerability detection is version-based and covers a curated set of libraries.
 - Wrapping `console.*` makes DevTools show `console-hook.js` as the source line for page logs.
-- Browser-internal pages (`chrome://`, the Chrome Web Store) cannot be scanned.
+- Browser-internal pages (`chrome://`, `edge://`, `brave://`, the Chrome Web Store) cannot be scanned.
 - Cross-origin iframes are skipped: browsers don't let extensions read into them from the parent page. Open the frame's URL in its own tab to scan it.
 
 **Firefox build:**
