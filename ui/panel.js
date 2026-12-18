@@ -1184,7 +1184,27 @@ function wire() {
   $("code").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runCode(); } });
   $("runHint").textContent = IS_DEVTOOLS ? "Ctrl+Enter · $0 and getEventListeners() work here" : "Ctrl+Enter · runs in the page context";
 
+  // A pick can arrive directly (runtime message) or relayed by the background over
+  // a "picker" port (Firefox DevTools panels get no content-script messages).
+  let pickPort = null;
+  let lastPickId = null;
+  const onPicked = (msg, tabId) => {
+    if (tabId !== state.tabId || (msg.id && msg.id === lastPickId)) return;
+    lastPickId = msg.id;
+    pickPort?.disconnect();
+    pickPort = null;
+    $("selector").value = msg.selector;
+    switchTab("inspector");
+    readElement();
+    setStatus("Picked " + msg.selector);
+  };
   $("pickBtn").addEventListener("click", async () => {
+    pickPort?.disconnect();
+    pickPort = chrome.runtime.connect({ name: "picker" });
+    pickPort.onMessage.addListener((m) => { if (m?.type === "DTA_PICKED") onPicked(m, m.tabId); });
+    pickPort.onDisconnect.addListener(() => { pickPort = null; });
+    const port = pickPort;
+    setTimeout(() => { if (pickPort === port) { port.disconnect(); pickPort = null; } }, 120_000); // picker cancelled with Esc
     try { await send("START_PICKER"); setStatus("Click an element on the page (Esc to cancel)."); } catch (e) { setStatus(e.message, true); }
   });
   $("useSelected").addEventListener("click", async () => {
@@ -1215,12 +1235,7 @@ function wire() {
 
   // Element picked on the page.
   chrome.runtime.onMessage.addListener((msg, sender) => {
-    if (msg?.type === "DTA_PICKED" && sender.tab?.id === state.tabId) {
-      $("selector").value = msg.selector;
-      switchTab("inspector");
-      readElement();
-      setStatus("Picked " + msg.selector);
-    }
+    if (msg?.type === "DTA_PICKED") onPicked(msg, sender.tab?.id);
   });
 
   // Follow tab changes / navigations.

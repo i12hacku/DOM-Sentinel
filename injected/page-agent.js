@@ -757,7 +757,7 @@
       e.stopImmediatePropagation();
       const sel = cssPath(current || (e.composedPath ? e.composedPath()[0] : e.target));
       cleanup();
-      chrome.runtime.sendMessage({ type: "DTA_PICKED", selector: sel }).catch(() => {});
+      chrome.runtime.sendMessage({ type: "DTA_PICKED", selector: sel, id: Math.random().toString(36).slice(2) }).catch(() => {});
     };
     const key = (e) => { if (e.key === "Escape") cleanup(); };
     const block = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };

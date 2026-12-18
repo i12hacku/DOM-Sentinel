@@ -222,7 +222,21 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
+// Element picker relay. Firefox doesn't deliver content-script messages to
+// DevTools panels, so a panel waiting for a pick opens a "picker" port and picks
+// are forwarded to it here. (Chrome panels get them directly too; the panel dedupes.)
+const pickerPorts = new Set();
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "picker") return;
+  pickerPorts.add(port);
+  port.onDisconnect.addListener(() => pickerPorts.delete(port));
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === "DTA_PICKED") {
+    for (const p of pickerPorts) { try { p.postMessage({ ...msg, tabId: sender.tab?.id }); } catch (_) { /* panel closed */ } }
+    return false;
+  }
   const handler = handlers[msg?.type];
   if (!handler) return false; // not for us (e.g. DTA_PICKED goes to the UI)
   Promise.resolve()
