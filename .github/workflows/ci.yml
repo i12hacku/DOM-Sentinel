@@ -32,12 +32,13 @@ jobs:
         run: |
           VERSION=$(node -p "require('./manifest.json').version")
           zip -r "dom-sentinel-$VERSION.zip" manifest.json background.js lib injected ui devtools icons -x "*.DS_Store"
-          echo "ZIP=dom-sentinel-$VERSION.zip" >> "$GITHUB_ENV"
+          # Not named ZIP: Info-ZIP's zip reads extra arguments from $ZIP.
+          echo "CHROME_ZIP=dom-sentinel-$VERSION.zip" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.ZIP }}
-          path: ${{ env.ZIP }}
+          name: ${{ env.CHROME_ZIP }}
+          path: ${{ env.CHROME_ZIP }}
           if-no-files-found: error
 
       # Firefox build: dist/firefox with a manifest derived from manifest.json
