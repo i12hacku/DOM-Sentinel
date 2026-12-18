@@ -1,33 +1,63 @@
 <div align="center">
 
-# ⛨ DOM Sentinel
+<img src="icons/icon-128.png" alt="DOM Sentinel logo" width="96" height="96">
 
-**A DevTools extension for Chrome, Edge, Brave and Firefox for client-side web security analysis.**
+# DOM Sentinel
 
-Find leaked secrets, hidden functionality, weak security headers, insecure cookies and DOM-XSS hints on any page, right inside DevTools.
+**Client-side web security analysis, right inside your browser's DevTools.**
 
+Find leaked secrets, hidden functionality, weak security headers, insecure cookies, risky API traffic and DOM-XSS hints on any page, locally and in seconds.
+
+[![CI](https://github.com/i12hacku/DOM-Sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/i12hacku/DOM-Sentinel/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/tag/i12hacku/DOM-Sentinel?sort=semver&label=version)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?logo=googlechrome&logoColor=white)
-![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-brightgreen)
+![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-brightgreen?logo=googlechrome&logoColor=white)
 ![Firefox 128+](https://img.shields.io/badge/Firefox-128%2B-FF7139?logo=firefoxbrowser&logoColor=white)
-![No build step](https://img.shields.io/badge/build-none-lightgrey)
+![No dependencies](https://img.shields.io/badge/dependencies-none-lightgrey)
 ![AI optional](https://img.shields.io/badge/AI-optional%20(Gemini)-8E75B2)
+
+[Installation](#installation) · [Usage](#usage) · [Features](#features) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
 ---
 
+> [!WARNING]
+> Use DOM Sentinel only on applications you own or are explicitly authorised to test.
+
 ## Overview
 
-DOM Sentinel is a Manifest V3 browser extension for **developers, QA engineers and security testers**. It runs a local rule-based scan of the active tab. It looks at the DOM, response headers, cookies, Web Storage, inline and external JavaScript, and console output. It then shows the findings with severity levels, evidence and fix advice.
+DOM Sentinel is a Manifest V3 browser extension for **developers, QA engineers and security testers**. It runs a local, rule-based scan of the active tab: the DOM, response headers, cookies, Web Storage, inline and external JavaScript, API traffic and console output. Every finding comes with a severity, evidence and advice on how to fix it.
 
 It runs in two places:
 
 - **Side panel** (a sidebar in Firefox): stays open while you browse.
-- **DevTools → "Security" tab:** full DevTools integration (`$0`, `inspect()`, `getEventListeners()`), plus a **Security** sidebar in the Elements panel.
+- **DevTools → Security tab:** full DevTools integration (`$0`, `inspect()`, `getEventListeners()`), plus a **Security** sidebar in the Elements panel.
 
-The scanner is **fully local and deterministic**. AI is an optional extra: it can explain and prioritise findings or write custom DevTools scripts, using your own Google Gemini API key.
+**Highlights**
 
-> ⚠️ **Use only on applications you own or are explicitly authorised to test.**
+- 🔒 **Local and deterministic.** Scanning never leaves your browser. AI is an optional extra that uses your own Google Gemini API key.
+- 🧩 **Works where modern apps live.** Shadow DOM, same-origin iframes and single-page-app routes are all covered.
+- ✅ **Built for triage.** Review findings, compare scans over time and export to Markdown, JSON, HTML or SARIF.
+- 🛠️ **Extensible.** Add your own checks with JSON rule packs, no code required.
+- 🌐 **Cross-browser.** Chrome, Edge, Brave and other Chromium browsers, plus Firefox 128+.
+
+## Contents
+
+- [Features](#features)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Exports](#exports)
+- [Custom rule packs](#custom-rule-packs)
+- [Permissions](#permissions)
+- [Privacy & security](#privacy--security)
+- [Limitations](#limitations)
+- [Development](#development)
+- [Architecture](#architecture)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Features
 
@@ -73,14 +103,17 @@ The scanner is **fully local and deterministic**. AI is an optional extra: it ca
 
 ## Installation
 
-| Browser | Minimum | How |
+| Browser | Minimum version | How to install |
 | --- | --- | --- |
-| Chrome, Edge, Brave (and other Chromium browsers) | Chromium 116 | Load the repo folder unpacked (below) |
-| Firefox | 128 | Build `dist/firefox`, then load it as a temporary add-on ([Firefox](#firefox-128-or-newer)) |
+| Chrome, Edge, Brave and other Chromium browsers | 116 | Load the repo folder unpacked ([steps](#chrome-edge-brave)) |
+| Firefox | 128 | Build `dist/firefox`, then load it as a temporary add-on ([steps](#firefox-128-or-newer)) |
 
 ```bash
 git clone https://github.com/i12hacku/DOM-Sentinel.git
+cd DOM-Sentinel
 ```
+
+Every CI run also produces ready-to-load packages, `dom-sentinel-<version>.zip` (Chromium) and `dom-sentinel-firefox-<version>.zip`, under **Actions → CI → Artifacts**.
 
 ### Chrome, Edge, Brave
 
@@ -92,7 +125,7 @@ No build step and no dependencies.
 
 ### Firefox (128 or newer)
 
-The Firefox package is generated from the same source; the Chrome `manifest.json` is not changed.
+The Firefox package is generated from the same source; the Chrome `manifest.json` is not changed. You need [Node.js](https://nodejs.org/) 22 or newer.
 
 ```bash
 npm run build:firefox
@@ -103,14 +136,14 @@ npm run build:firefox
 3. Open `about:addons` → **DOM Sentinel** → **Permissions** and make sure **Access your data for all websites** is on.
 4. Reload any tabs that were already open.
 
-The toolbar icon toggles the **sidebar** (Firefox's side panel). The DevTools **Security** tab is registered as on Chrome. Temporary add-ons are removed when Firefox restarts. Each CI run also attaches `dom-sentinel-firefox-<version>.zip`.
+The toolbar icon toggles the **sidebar** (Firefox's side panel), and the **Security** tab appears in DevTools. Temporary add-ons are removed when Firefox restarts.
 
 ## Usage
 
 1. Open the target site.
 2. Click the DOM Sentinel toolbar icon (side panel), **or** press `F12` and open the **Security** tab.
 3. Click **Scan page**. Turn on **Active checks** only if you are authorised.
-4. Go through the **Findings**, **Hidden**, **Recon** and **Console** tabs.
+4. Work through the **Findings**, **Hidden**, **Recon**, **Network** and **Console** tabs. Use **Inspector** to pick, read and edit elements.
 5. *(Optional)* Add a Gemini API key under **⚙ Settings** and use the **AI** tab.
 
 ### Try it locally
@@ -122,6 +155,19 @@ python -m http.server 8765
 ```
 
 Open `http://localhost:8765/test/vulnerable-test-page.html?q=hello` and scan it. It also contains a web component with a hidden admin form, a same-origin iframe, and buttons that change the route without a reload.
+
+## Exports
+
+The Findings tab exports the current scan in four formats:
+
+| Format | Best for |
+| --- | --- |
+| **Markdown** (`.md`) | Pasting into tickets, pull requests and reports |
+| **HTML** (`.html`) | A self-contained, printable report. Page data is escaped and scripts are blocked; use *Print → Save as PDF* for a PDF |
+| **JSON** (`.json`) | Scripting and archiving, with full finding details |
+| **SARIF 2.1.0** (`.sarif`) | Code scanning tools such as GitHub (see below) |
+
+All exports include the changes since the last scan, and secret values are masked in every format.
 
 ### SARIF export and GitHub code scanning
 
@@ -153,98 +199,6 @@ jobs:
 ```
 
 or with the API: `gh api repos/OWNER/REPO/code-scanning/sarifs -f commit_sha=$(git rev-parse HEAD) -f ref=refs/heads/main -f sarif=$(gzip -c scan.sarif | base64 -w0)`. Findings belong to a page, not to a source file, so GitHub lists the alerts without a code preview.
-
-## Development
-
-No dependencies to install, just Node.js 22 or newer.
-
-```bash
-npm run check
-```
-
-Checks that the manifest is valid, that every file it references exists, that icon sizes match, and that every JavaScript file parses. It also derives and validates the Firefox manifest, and if `dist/firefox` exists, checks that it is up to date.
-
-```bash
-npm test
-```
-
-Runs the unit tests for the rule engine (`lib/rules.js`) and the streaming AI client (`lib/ai.js`, against a simulated Gemini API).
-
-GitHub Actions runs both on every push and pull request, and attaches an installable `dom-sentinel-<version>.zip` to each run.
-
-## Architecture
-
-```
-┌──────────────────────────┐      runtime messages      ┌─────────────────────────────┐
-│  UI  (ui/panel.*)        │ ─────────────────────────▶ │  Service worker             │
-│  • Side panel            │ ◀───────────────────────── │  background.js              │
-│  • DevTools panel        │                            │  • scan orchestration       │
-└──────────────────────────┘                            │  • webRequest header capture│
-                                                        │  • cookies / script fetch   │
-                                                        │  • lib/rules.js  (analysis) │
-                                                        │  • lib/ai.js     (optional) │
-                                                        └──────────────┬──────────────┘
-                                                                       │ chrome.scripting
-                                       ┌───────────────────────────────┴──────────────┐
-                                       │  Page                                        │
-                                       │  • injected/page-agent.js   (isolated world) │
-                                       │  • injected/console-hook.js (main world)     │
-                                       └──────────────────────────────────────────────┘
-```
-
-| Path | Purpose |
-| --- | --- |
-| `manifest.json` | MV3 manifest: side panel, DevTools page, document-start console hook |
-| `background.js` | Service worker: orchestration, header capture, cookie and script analysis |
-| `lib/rules.js` | Pure analysis rules for headers, cookies, secrets, JWTs, libraries, endpoints and console |
-| `lib/rulepacks.js` | Validation and evaluation of custom JSON rule packs |
-| `lib/ai.js` | Optional Gemini client with auto model selection, retry/backoff and key failover |
-| `lib/compat.js` | Feature-detected Chrome/Firefox shims (webRequest options, side panel vs sidebar) |
-| `injected/page-agent.js` | On-demand DOM scanner, hidden-element engine, picker and editor |
-| `injected/console-hook.js` | Captures console output, errors and CSP violations from page start |
-| `ui/` | Shared UI for the side panel and the DevTools panel |
-| `devtools/` | Registers the DevTools panel and the Elements sidebar |
-| `test/` | Insecure demo page and a UI preview harness |
-| `test/unit/` | Unit tests (`npm test`) |
-| `scripts/check-extension.mjs` | Static extension checks (`npm run check`) |
-| `scripts/build-firefox.mjs` | Firefox build into `dist/firefox` (`npm run build:firefox`), manifest from `scripts/firefox-manifest.mjs` |
-| `icons/` | Extension icons, and `make-icons.ps1` to regenerate them from `logo.jfif` |
-| `.github/workflows/ci.yml` | CI: check, test and package on every push |
-
-## Permissions
-
-| Permission | Why |
-| --- | --- |
-| `scripting` | Inject the scanner into the tab you are analysing |
-| `webRequest` | Read main-frame response headers, including `Set-Cookie` (observe only, never blocks) |
-| `cookies` | Check cookie flags, including HttpOnly cookies |
-| `tabs`, `sidePanel` | Follow the active tab and show the side panel (the Firefox build has no `sidePanel`; it uses a sidebar, which needs no permission) |
-| `storage` | Save settings and per-tab scan results locally |
-| `<all_urls>` | Scan any site you open, and fetch its scripts for analysis |
-
-## Privacy & safety
-
-- All scanning happens **locally in your browser**. Nothing is sent anywhere unless you use the AI tab.
-- The API key stays in `chrome.storage.local` and is sent only to Google in a request header.
-- Secret values are **masked** in findings and exports.
-- The extension UI renders page data with `textContent` only, so a hostile page cannot inject into it.
-- Active checks are **off by default**. They send only a few `GET` requests to the same origin.
-
-## Limitations
-
-- Findings are heuristic. Always confirm them manually before reporting.
-- Library vulnerability detection is version-based and covers a curated set of libraries.
-- Wrapping `console.*` makes DevTools show `console-hook.js` as the source line for page logs.
-- Browser-internal pages (`chrome://`, `edge://`, `brave://`, the Chrome Web Store) cannot be scanned.
-- Cross-origin iframes are skipped: browsers don't let extensions read into them from the parent page. Open the frame's URL in its own tab to scan it.
-
-**Firefox build:**
-
-- Needs Firefox 128 or newer (the console hook runs in the page's main world). It is not signed, so it installs only as a temporary add-on for now.
-- Firefox's DevTools have no `getEventListeners()`: the Elements sidebar shows no listener counts and the two "DevTools only" listener snippets in the Console tab fail.
-- Firefox has no `extraHeaders` webRequest option. It passes `Cookie` and `Set-Cookie` headers to extensions without it, but if a site's `Set-Cookie` headers are missing from a scan, the cookie checks (via the cookies API) still run.
-- Cookies partitioned by Total Cookie Protection (third-party cookies stored per site) are not listed by the cookies API and are not checked.
-- `about:` pages and addons.mozilla.org cannot be scanned.
 
 ## Custom rule packs
 
@@ -286,6 +240,101 @@ Matched values are masked in findings (`acme_l…K1l2 (34 chars)`). Set `maskMat
 
 Limits, so a pack can't slow down or hang a scan: 64 KB per pack file, 100 rules per pack, 20 packs, 300 characters per pattern, flags limited to `i`, `m`, `s` and `u`, 20 matches per rule per source, 50 findings per pack, and the first 1,000,000 characters of each source. Patterns that are prone to catastrophic backtracking are refused at import: repeated groups that contain another repetition (`(a+)+`) or alternatives (`(a|ab)*`), backreferences, lookbehind and patterns that match an empty string. Import shows every problem with the rule it belongs to, for example `rules[2] (coop-required): "pattern" is not a valid regular expression: …`.
 
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| `scripting` | Inject the scanner into the tab you are analysing |
+| `webRequest` | Read main-frame response headers, including `Set-Cookie` (observe only, never blocks) |
+| `cookies` | Check cookie flags, including HttpOnly cookies |
+| `tabs`, `sidePanel` | Follow the active tab and show the side panel |
+| `storage` | Save settings and per-tab scan results locally |
+| `<all_urls>` | Scan any site you open, and fetch its scripts for analysis |
+
+The Firefox build requests the same permissions except `sidePanel`: it uses a sidebar, which needs no permission.
+
+## Privacy & security
+
+- All scanning happens **locally in your browser**. Nothing is sent anywhere unless you use the AI tab.
+- The API key stays in `chrome.storage.local` and is sent only to Google in a request header.
+- Secret values are **masked** in findings and exports.
+- The extension UI renders page data with `textContent` only, so a hostile page cannot inject into it.
+- Active checks are **off by default**. They send only a few `GET` requests to the same origin.
+
+## Limitations
+
+- Findings are heuristic. Always confirm them manually before reporting.
+- Library vulnerability detection is version-based and covers a curated set of libraries.
+- Wrapping `console.*` makes DevTools show `console-hook.js` as the source line for page logs.
+- Browser-internal pages (`chrome://`, `edge://`, `brave://`, the Chrome Web Store) cannot be scanned.
+- Cross-origin iframes are skipped: browsers don't let extensions read into them from the parent page. Open the frame's URL in its own tab to scan it.
+
+### Firefox
+
+- Needs Firefox 128 or newer (the console hook runs in the page's main world). It is not signed, so it installs only as a temporary add-on for now.
+- Firefox's DevTools have no `getEventListeners()`: the Elements sidebar shows no listener counts and the two "DevTools only" listener snippets in the Console tab fail.
+- Firefox has no `extraHeaders` webRequest option. It passes `Cookie` and `Set-Cookie` headers to extensions without it, but if a site's `Set-Cookie` headers are missing from a scan, the cookie checks (via the cookies API) still run.
+- Cookies partitioned by Total Cookie Protection (third-party cookies stored per site) are not listed by the cookies API and are not checked.
+- `about:` pages and addons.mozilla.org cannot be scanned.
+
+## Development
+
+DOM Sentinel has no dependencies. You only need [Node.js](https://nodejs.org/) 22 or newer.
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Validates the manifest, every file it references and the icon sizes, checks that every JavaScript file parses, and validates the generated Firefox manifest (and `dist/firefox`, if built) |
+| `npm test` | Runs the unit tests in `test/unit/` (rules, rule packs, SARIF, HTML report, streaming AI client, Firefox build) with Node's built-in test runner |
+| `npm run verify` | Both of the above |
+| `npm run build:firefox` | Writes the Firefox package to `dist/firefox/` |
+
+GitHub Actions runs the checks and tests on every push and pull request, lints the Firefox package with `web-ext lint`, and attaches installable Chromium and Firefox zips to each run.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow, ground rules and release steps.
+
+## Architecture
+
+```
+┌──────────────────────────┐      runtime messages      ┌─────────────────────────────┐
+│  UI  (ui/panel.*)        │ ─────────────────────────▶ │  Background                 │
+│  • Side panel / sidebar  │ ◀───────────────────────── │  background.js              │
+│  • DevTools panel        │                            │  • scan orchestration       │
+└──────────────────────────┘                            │  • webRequest header capture│
+                                                        │  • cookies / script fetch   │
+                                                        │  • lib/rules.js  (analysis) │
+                                                        │  • lib/rulepacks.js (packs) │
+                                                        │  • lib/ai.js     (optional) │
+                                                        └──────────────┬──────────────┘
+                                                                       │ scripting API
+                                       ┌───────────────────────────────┴──────────────┐
+                                       │  Page                                        │
+                                       │  • injected/page-agent.js   (isolated world) │
+                                       │  • injected/console-hook.js (main world)     │
+                                       └──────────────────────────────────────────────┘
+```
+
+The background script runs as a service worker in Chromium and as an event page in Firefox.
+
+| Path | Purpose |
+| --- | --- |
+| `manifest.json` | MV3 manifest (Chrome): side panel, DevTools page, document-start console hook |
+| `background.js` | Background script: orchestration, header and traffic capture, cookie and script analysis |
+| `lib/rules.js` | Pure analysis rules for headers, cookies, secrets, JWTs, libraries, endpoints and console |
+| `lib/rulepacks.js` | Validation and evaluation of custom JSON rule packs |
+| `lib/ai.js` | Optional Gemini client with auto model selection, retry/backoff and key failover |
+| `lib/compat.js` | Feature-detected Chrome/Firefox shims (webRequest options, side panel vs sidebar) |
+| `injected/page-agent.js` | On-demand DOM scanner, hidden-element engine, picker and editor |
+| `injected/console-hook.js` | Captures console output, errors and CSP violations from page start |
+| `ui/` | Shared UI for the side panel and the DevTools panel, plus the HTML report and SARIF builders |
+| `devtools/` | Registers the DevTools panel and the Elements sidebar |
+| `test/` | Insecure demo page and a UI preview harness |
+| `test/unit/` | Unit tests (`npm test`) |
+| `scripts/check-extension.mjs` | Static extension checks (`npm run check`) |
+| `scripts/build-firefox.mjs` | Firefox build into `dist/firefox` (`npm run build:firefox`), manifest from `scripts/firefox-manifest.mjs` |
+| `examples/rule-packs/` | Example rule pack using every rule kind |
+| `icons/` | Extension icons, and `make-icons.ps1` to regenerate them from `logo.jfif` |
+| `.github/workflows/ci.yml` | CI: check, test, lint and package on every push |
+
 ## Roadmap
 
 - [x] Shadow DOM and same-origin iframe scanning *(2.2.0)*
@@ -298,9 +347,15 @@ Limits, so a pack can't slow down or hang a scan: 64 KB per pack file, 100 rules
 - [x] SARIF export *(2.4.0)*
 - [x] Firefox (MV3) support *(2.4.0)*
 
+Have an idea? [Open an issue](https://github.com/i12hacku/DOM-Sentinel/issues).
+
 ## Contributing
 
-Issues and pull requests are welcome. Keep new rules in `lib/rules.js` as pure functions with a test in `test/unit/rules.test.js`, run `npm run check && npm test`, and try the change against `test/vulnerable-test-page.html`.
+Bug reports, new detection rules and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before you start: it covers the development setup, testing, ground rules and the release process.
+
+## License
+
+DOM Sentinel is released under the [MIT License](LICENSE).
 
 ## Disclaimer
 
