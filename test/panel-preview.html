@@ -70,7 +70,7 @@
     const noop = () => {};
     window.chrome = {
       runtime: {
-        getManifest: () => ({ version: "2.2.0" }),
+        getManifest: () => ({ version: "2.4.0" }),
         // SCAN returns the sample report for the current (possibly changed) address.
         sendMessage: async (m) => m.type === "GET_TRAFFIC" ? { ok: true, data: await getTraffic() } : m.type === "CLEAR_TRAFFIC" ? (traffic.length = 0, { ok: true, data: true }) : m.type === "SCAN" ? { ok: true, data: (window.__lastReport = { ...sample, url: window.__tabUrl || sample.url, scannedAt: new Date().toISOString() }) } : m.type === "GET_REPORT" ? { ok: true, data: window.__lastReport || sample } : m.type === "READ_CONSOLE" ? { ok: true, data: { hook: true, logs: [{ ts: Date.now(), level: "error", text: "TypeError: x is undefined" }, { ts: Date.now(), level: "csp-violation", text: "'script-src' blocked https://evil.test/x.js" }, { ts: Date.now(), level: "postmessage", text: "message listener #1 registered: function (e) { out.innerHTML = e.data; }", pm: { kind: "listener", preview: "function (e) { document.getElementById(\"out\").innerHTML = e.data; }", checksOrigin: false } }, { ts: Date.now(), level: "postmessage", count: 3, text: "message from null (iframe): <img src=x onerror=alert(1)>", pm: { kind: "message", origin: "null", source: "iframe", type: "string", size: 28, preview: "<img src=x onerror=alert(1)>", sameOrigin: false } }, { ts: Date.now(), level: "postmessage", text: "message from https://shop.test (self): {\"token\":\"abc123…\"}", pm: { kind: "message", origin: "https://shop.test", source: "self", type: "object", size: 40, preview: "{\"type\":\"init\",\"token\":\"eyJhbG…c2ln (52 chars)\"}", sameOrigin: true } }] } } : { ok: true, data: {} },
         // Call window.__emit({ type: "DTA_URL", tabId: 1, url }) to simulate a route change.
@@ -115,8 +115,25 @@
       document.body.append(...doc.body.children);
       // Scripts parsed by DOMParser don't run, so load them in order here.
       const load = (src) => new Promise((ok) => { const s = document.createElement("script"); s.src = src; s.onload = ok; document.body.append(s); });
-      load("../ui/report.js").then(() => load("../ui/sarif.js")).then(() => load("../ui/panel.js"));
+      load("../ui/report.js").then(() => load("../ui/sarif.js")).then(() => load("../ui/panel.js")).then(applyParams);
     });
+    // Optional query string for screenshots, e.g.
+    // panel-preview.html?w=360&theme=dark&scan=1&tab=network&open=1
+    function applyParams() {
+      const q = new URLSearchParams(location.search);
+      if (q.get("w")) document.body.style.maxWidth = q.get("w") + "px";
+      if (q.get("theme")) document.documentElement.dataset.theme = q.get("theme");
+      if (q.get("devtools")) document.body.classList.add("devtools");
+      const tab = () => { if (q.get("tab")) document.querySelector(`[data-tab="${CSS.escape(q.get("tab"))}"]`)?.click(); };
+      if (!q.get("scan")) { tab(); return; }
+      setTimeout(() => {
+        document.getElementById("scanBtn").click();
+        setTimeout(() => {
+          tab();
+          if (q.get("open")) setTimeout(() => document.querySelector(".tab.active .finding .head, .tab.active .req-head")?.click(), 300);
+        }, 600);
+      }, 200);
+    }
   </script>
 </body>
 </html>

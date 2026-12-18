@@ -10,6 +10,7 @@
   <header class="masthead">
     <div class="masthead-top">
       <span class="wordmark" aria-label="DOM Sentinel"><svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5 17.5 5v5.2c0 4.1-3.1 7.4-7.5 8.3-4.4-.9-7.5-4.2-7.5-8.3V5z"/><circle cx="10" cy="10" r="2.6"/></svg>DOM Sentinel</span>
+      <span id="version" class="version" title="DOM Sentinel version"></span>
       <span id="mode" class="mode"></span>
       <button id="scanBtn" class="btn primary">Scan page</button>
     </div>
@@ -32,20 +33,20 @@
     </div>
   </header>
 
-  <nav class="tabs" id="tabs" role="tablist">
-    <button data-tab="findings" class="active" role="tab">Findings<span id="badge" class="badge"></span></button>
-    <button data-tab="hidden" role="tab">Hidden</button>
-    <button data-tab="recon" role="tab">Recon</button>
-    <button data-tab="network" role="tab">Network<span id="netBadge" class="badge quiet"></span></button>
-    <button data-tab="console" role="tab">Console</button>
-    <button data-tab="inspector" role="tab">Inspector</button>
-    <button data-tab="ai" role="tab">AI</button>
-    <button data-tab="settings" role="tab" aria-label="Settings" title="Settings"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M8.6 1.8h2.8l.4 2.3 1.6.7 1.9-1.4 2 2-1.4 1.9.7 1.6 2.3.4v2.8l-2.3.4-.7 1.6 1.4 1.9-2 2-1.9-1.4-1.6.7-.4 2.3H8.6l-.4-2.3-1.6-.7-1.9 1.4-2-2 1.4-1.9-.7-1.6-2.3-.4V8.6l2.3-.4.7-1.6-1.4-1.9 2-2 1.9 1.4 1.6-.7z"/><circle cx="10" cy="10" r="2.8"/></svg></button>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Views">
+    <button data-tab="findings" id="tabbtn-findings" aria-controls="tab-findings" aria-selected="true" class="active" role="tab">Findings<span id="badge" class="badge"></span></button>
+    <button data-tab="hidden" id="tabbtn-hidden" aria-controls="tab-hidden" aria-selected="false" tabindex="-1" role="tab">Hidden</button>
+    <button data-tab="recon" id="tabbtn-recon" aria-controls="tab-recon" aria-selected="false" tabindex="-1" role="tab">Recon</button>
+    <button data-tab="network" id="tabbtn-network" aria-controls="tab-network" aria-selected="false" tabindex="-1" role="tab">Network<span id="netBadge" class="badge quiet"></span></button>
+    <button data-tab="console" id="tabbtn-console" aria-controls="tab-console" aria-selected="false" tabindex="-1" role="tab">Console</button>
+    <button data-tab="inspector" id="tabbtn-inspector" aria-controls="tab-inspector" aria-selected="false" tabindex="-1" role="tab">Inspector</button>
+    <button data-tab="ai" id="tabbtn-ai" aria-controls="tab-ai" aria-selected="false" tabindex="-1" role="tab">AI</button>
+    <button data-tab="settings" id="tabbtn-settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1" role="tab" aria-label="Settings" title="Settings"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M8.6 1.8h2.8l.4 2.3 1.6.7 1.9-1.4 2 2-1.4 1.9.7 1.6 2.3.4v2.8l-2.3.4-.7 1.6 1.4 1.9-2 2-1.9-1.4-1.6.7-.4 2.3H8.6l-.4-2.3-1.6-.7-1.9 1.4-2-2 1.4-1.9-.7-1.6-2.3-.4V8.6l2.3-.4.7-1.6-1.4-1.9 2-2 1.9 1.4 1.6-.7z"/><circle cx="10" cy="10" r="2.8"/></svg></button>
   </nav>
 
   <main>
     <!-- Findings -->
-    <section id="tab-findings" class="tab active" role="tabpanel">
+    <section id="tab-findings" class="tab active" role="tabpanel" aria-labelledby="tabbtn-findings">
       <div class="toolbar">
         <input id="search" type="search" placeholder="Filter findings" aria-label="Filter findings">
         <button id="exportMd" class="btn" title="Download a Markdown report">Export .md</button>
@@ -70,7 +71,7 @@
     </section>
 
     <!-- Hidden -->
-    <section id="tab-hidden" class="tab" role="tabpanel">
+    <section id="tab-hidden" class="tab" role="tabpanel" aria-labelledby="tabbtn-hidden">
       <p class="lede">Elements the page hides from view. Hidden admin links and forms often still work — reveal them, then check the server refuses what the UI hides.</p>
       <div class="toolbar">
         <button id="revealInteresting" class="btn primary">Reveal interesting</button>
@@ -83,12 +84,12 @@
     </section>
 
     <!-- Recon -->
-    <section id="tab-recon" class="tab" role="tabpanel">
+    <section id="tab-recon" class="tab" role="tabpanel" aria-labelledby="tabbtn-recon">
       <div id="recon" class="list"></div>
     </section>
 
     <!-- Network -->
-    <section id="tab-network" class="tab" role="tabpanel">
+    <section id="tab-network" class="tab" role="tabpanel" aria-labelledby="tabbtn-network">
       <p class="lede">XHR and fetch calls this tab has made since it last loaded. Tokens and keys are masked. JSON and text response bodies are kept up to 50 KB each.</p>
       <div class="toolbar">
         <input id="netSearch" type="search" placeholder="Filter by URL, method or status" aria-label="Filter requests">
@@ -110,7 +111,7 @@
     </section>
 
     <!-- Console -->
-    <section id="tab-console" class="tab" role="tabpanel">
+    <section id="tab-console" class="tab" role="tabpanel" aria-labelledby="tabbtn-console">
       <div class="toolbar">
         <select id="logLevel" aria-label="Message level">
           <option value="">All messages</option>
@@ -137,7 +138,7 @@
     </section>
 
     <!-- Inspector -->
-    <section id="tab-inspector" class="tab" role="tabpanel">
+    <section id="tab-inspector" class="tab" role="tabpanel" aria-labelledby="tabbtn-inspector">
       <div class="toolbar">
         <input id="selector" type="text" placeholder="CSS selector, e.g. form#login input[name=role]" aria-label="CSS selector">
       </div>
@@ -171,7 +172,7 @@
     </section>
 
     <!-- AI -->
-    <section id="tab-ai" class="tab" role="tabpanel">
+    <section id="tab-ai" class="tab" role="tabpanel" aria-labelledby="tabbtn-ai">
       <p class="lede">Optional. Sends the findings summary — never page HTML or cookie values — to Google Gemini with your own API key.</p>
       <div class="toolbar"><button id="aiExplain" class="btn primary">Explain and prioritise findings</button></div>
       <h2 class="section-title">Write a DevTools script</h2>
@@ -182,7 +183,7 @@
     </section>
 
     <!-- Settings -->
-    <section id="tab-settings" class="tab" role="tabpanel">
+    <section id="tab-settings" class="tab" role="tabpanel" aria-labelledby="tabbtn-settings">
       <h2 class="section-title">AI assistant</h2>
       <label class="field" for="aiKeys">Gemini API keys, one per line. Later keys are used when earlier ones fail.</label>
       <textarea id="aiKeys" rows="3" spellcheck="false" placeholder="AIza…"></textarea>
