@@ -4,6 +4,7 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { spawnSync } from "node:child_process";
+import { firefoxManifest, validateFirefoxManifest, firefoxReferencedFiles } from "./firefox-manifest.mjs";
 
 const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const problems = [];
@@ -52,7 +53,7 @@ for (const [size, file] of Object.entries(manifest.icons || {})) {
 }
 
 // 4. Every JS file parses
-const skip = new Set(["node_modules", ".git", "old_v1", ".claude"]);
+const skip = new Set(["node_modules", ".git", "old_v1", ".claude", "dist"]);
 const jsFiles = [];
 (function walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -66,6 +67,24 @@ for (const f of jsFiles) {
   const r = spawnSync(process.execPath, ["--check", f], { encoding: "utf8" });
   if (r.status === 0) ok(`parses: ${relative(root, f)}`);
   else problems.push(`syntax error in ${relative(root, f)}:\n${r.stderr.trim()}`);
+}
+
+// 5. Firefox manifest derived from manifest.json (see scripts/build-firefox.mjs)
+const ff = firefoxManifest(manifest);
+const ffProblems = validateFirefoxManifest(ff);
+problems.push(...ffProblems.map((p) => "firefox manifest: " + p));
+for (const f of firefoxReferencedFiles(ff)) if (!existsSync(join(root, f))) problems.push(`firefox manifest references missing file: ${f}`);
+if (!ffProblems.length) ok(`firefox manifest derives cleanly (Firefox ${ff.browser_specific_settings.gecko.strict_min_version}+)`);
+// A built dist/firefox must match the current manifest.json (catches stale builds).
+const builtPath = join(root, "dist", "firefox", "manifest.json");
+if (existsSync(builtPath)) {
+  const built = JSON.parse(readFileSync(builtPath, "utf8"));
+  const builtProblems = validateFirefoxManifest(built);
+  problems.push(...builtProblems.map((p) => "dist/firefox/manifest.json: " + p));
+  const expected = firefoxManifest(manifest, { geckoId: built.browser_specific_settings?.gecko?.id });
+  if (JSON.stringify(built) !== JSON.stringify(expected)) problems.push("dist/firefox/manifest.json is stale: run npm run build:firefox");
+  for (const f of firefoxReferencedFiles(built)) if (!existsSync(join(root, "dist", "firefox", f))) problems.push(`dist/firefox is missing ${f}`);
+  if (!builtProblems.length) ok("dist/firefox/manifest.json is valid and up to date");
 }
 
 if (problems.length) {

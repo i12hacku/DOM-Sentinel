@@ -4,6 +4,7 @@ import {
   analyzeTraffic, trafficIssues, maskUrl, maskHeaderValue, maskSecrets
 } from "./lib/rules.js";
 import { callAi, streamAi, explainPrompt, scriptPrompt, stripFences } from "./lib/ai.js";
+import { extraInfo, initiatorOf, isExtensionUrl, openSidePanelOnActionClick, bindActionToSidebar } from "./lib/compat.js";
 import { runPacks } from "./lib/rulepacks.js";
 
 const SEV_ORDER = { high: 0, medium: 1, low: 2, info: 3 };
@@ -12,12 +13,9 @@ const MAX_SCRIPT_BYTES = 3_000_000;
 
 // ---------- setup ----------
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-});
-chrome.runtime.onStartup.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-});
+chrome.runtime.onInstalled.addListener(openSidePanelOnActionClick);
+chrome.runtime.onStartup.addListener(openSidePanelOnActionClick);
+bindActionToSidebar(); // Firefox sidebar; no-op on Chrome
 
 // Capture main-frame response headers (incl. Set-Cookie) for every tab.
 chrome.webRequest.onHeadersReceived.addListener(
@@ -28,7 +26,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     }).catch(() => {});
   },
   { urls: ["<all_urls>"], types: ["main_frame"] },
-  ["responseHeaders", "extraHeaders"]
+  extraInfo("responseHeaders")
 );
 
 // Tell open panels about address changes, including single-page-app route changes
@@ -92,12 +90,12 @@ chrome.webRequest.onBeforeRequest.addListener(
 
 chrome.webRequest.onBeforeSendHeaders.addListener(
   (d) => {
-    if (d.tabId < 0 || /^chrome-extension:/.test(d.initiator || "")) return;
+    if (d.tabId < 0 || isExtensionUrl(initiatorOf(d))) return;
     trafficReady.then(() => {
       const selfKey = `${d.tabId}|${d.url}`;
       if (selfRequests.delete(selfKey)) return; // DOM Sentinel's own header re-fetch
       const list = traffic.get(d.tabId) || [];
-      const entry = { id: d.requestId, method: d.method, url: d.url, initiator: d.initiator || null, frameId: d.frameId, startedAt: d.timeStamp, requestHeaders: d.requestHeaders || [], statusCode: null, responseHeaders: [], endedAt: null, fromCache: false, error: null };
+      const entry = { id: d.requestId, method: d.method, url: d.url, initiator: initiatorOf(d), frameId: d.frameId, startedAt: d.timeStamp, requestHeaders: d.requestHeaders || [], statusCode: null, responseHeaders: [], endedAt: null, fromCache: false, error: null };
       list.push(entry);
       if (list.length > MAX_TRAFFIC) list.splice(0, list.length - MAX_TRAFFIC);
       traffic.set(d.tabId, list);
@@ -106,7 +104,7 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
     });
   },
   { urls: ["<all_urls>"], types: ["xmlhttprequest"] },
-  ["requestHeaders", "extraHeaders"]
+  extraInfo("requestHeaders")
 );
 
 chrome.webRequest.onHeadersReceived.addListener(
@@ -122,7 +120,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     });
   },
   { urls: ["<all_urls>"], types: ["xmlhttprequest"] },
-  ["responseHeaders", "extraHeaders"]
+  extraInfo("responseHeaders")
 );
 
 const finishRequest = (d) => {
@@ -225,7 +223,21 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
+// Element picker relay. Firefox doesn't deliver content-script messages to
+// DevTools panels, so a panel waiting for a pick opens a "picker" port and picks
+// are forwarded to it here. (Chrome panels get them directly too; the panel dedupes.)
+const pickerPorts = new Set();
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "picker") return;
+  pickerPorts.add(port);
+  port.onDisconnect.addListener(() => pickerPorts.delete(port));
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === "DTA_PICKED") {
+    for (const p of pickerPorts) { try { p.postMessage({ ...msg, tabId: sender.tab?.id }); } catch (_) { /* panel closed */ } }
+    return false;
+  }
   const handler = handlers[msg?.type];
   if (!handler) return false; // not for us (e.g. DTA_PICKED goes to the UI)
   Promise.resolve()

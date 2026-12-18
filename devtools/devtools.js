@@ -1,6 +1,9 @@
 // Adds a "Security" panel to DevTools and a "Security" sidebar in the Elements panel.
 
-chrome.devtools.panels.create("Security", "icons/icon-32.png", "ui/panel.html");
+// Firefox resolves these paths against the DevTools page (devtools/), Chrome
+// against the extension root; a leading "/" means the root on Firefox.
+const ROOT = chrome.runtime.getURL("").startsWith("moz-extension:") ? "/" : "";
+chrome.devtools.panels.create("Security", ROOT + "icons/icon-32.png", ROOT + "ui/panel.html");
 
 // Evaluated in the inspected page for the element selected in the Elements panel ($0).
 function describeSelected(el) {
