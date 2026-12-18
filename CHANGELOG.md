@@ -13,6 +13,7 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 ### Added
 
 - **Custom rule packs**: import JSON files under **Settings → Rule packs** to add your own checks without code changes. Rule kinds: regular expressions over page sources (scripts, HTML, storage, globals, console), required and forbidden response headers (page and API responses), cookie flag requirements, and regular expressions over captured API traffic (URLs, headers, bodies). Packs can be turned on and off or deleted; enabled packs run on every scan, and their findings carry the pack's name and rule ID. Packs never run code; patterns prone to catastrophic backtracking are refused, sizes and match counts are capped, and matched values are masked. See the README and `examples/rule-packs/example-pack.json`.
+- **SARIF export** (**.sarif** next to **Export .md** on the Findings tab): a SARIF 2.1.0 log for code scanning tools such as GitHub. One rule per finding type, levels and `security-severity` mapped from DOM Sentinel severities, the page URL (with credential-like query values masked) and element selector as locations, stable fingerprints shared with the review workflow, suppressions for findings reviewed as false positive or accepted risk, and `baselineState` (new / unchanged) when a previous scan exists. The README shows how to upload it to GitHub code scanning.
 
 ## [2.3.0] - 2026-12-19
 

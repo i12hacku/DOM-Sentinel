@@ -51,6 +51,7 @@
         <button id="exportMd" class="btn" title="Download a Markdown report">Export .md</button>
         <button id="exportHtml" class="btn" title="Download a printable HTML report">.html</button>
         <button id="exportJson" class="btn" title="Download the raw JSON report">.json</button>
+        <button id="exportSarif" class="btn" title="Download a SARIF 2.1.0 log for code scanning tools such as GitHub">.sarif</button>
       </div>
       <div class="toolbar review-bar">
         <select id="triageView" aria-label="Show findings">
@@ -215,6 +216,7 @@
   </main>
 
   <script src="report.js"></script>
+  <script src="sarif.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

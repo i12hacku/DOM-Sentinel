@@ -61,7 +61,7 @@ The scanner is **fully local and deterministic**. AI is an optional extra: it ca
 - **JavaScript runner** with ready-made snippets (network requests, forms, storage dump, live DOM-sink monitor, `postMessage` listeners…). Inside the DevTools panel it can still run code on pages whose CSP blocks `eval`.
 - **Element inspector & editor:** point-and-click picker; read, edit, enable or unhide elements to check what the server re-validates.
 - **Recon view:** response headers, cookie flags, detected libraries, endpoints pulled from JS, scripts, storage and custom globals.
-- **Export** reports as Markdown, JSON or a self-contained **HTML report** (escaped, script-free, print-ready: use *Print → Save as PDF* for a PDF).
+- **Export** reports as Markdown, JSON, a self-contained **HTML report** (escaped, script-free, print-ready: use *Print → Save as PDF* for a PDF) or **SARIF 2.1.0** for code scanning tools such as GitHub (see [SARIF export](#sarif-export-and-github-code-scanning)).
 
 ### 🤖 Optional AI assistant
 - Explains and prioritises findings, with attack scenarios, likely false positives, DevTools verification steps and fixes.
@@ -99,6 +99,37 @@ python -m http.server 8765
 ```
 
 Open `http://localhost:8765/test/vulnerable-test-page.html?q=hello` and scan it. It also contains a web component with a hidden admin form, a same-origin iframe, and buttons that change the route without a reload.
+
+### SARIF export and GitHub code scanning
+
+**.sarif** (next to **Export .md** on the Findings tab) saves the scan as a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) log:
+
+- one rule per finding type (`category/normalised-title`, e.g. `security-headers/no-content-security-policy`), so the same issue on different pages or with different counts shares a rule;
+- levels: high → `error`, medium → `warning`, low and info → `note`, with `security-severity` 8.0 / 5.5 / 3.0 for high / medium / low so GitHub shows Critical/High/Medium/Low badges (info has none);
+- the page URL as the location (credential-like query values masked), the element selector as a logical location and the masked evidence as the snippet;
+- a stable `partialFingerprints` value from the same fingerprint the review workflow uses, so an alert keeps its identity across scans;
+- findings reviewed as *False positive* or *Accepted risk* carry a SARIF suppression; with a previous scan to compare against, each result has `baselineState` `new` or `unchanged`.
+
+To see the results in a repository's **Security → Code scanning** tab, commit the file and upload it from a workflow:
+
+```yaml
+# .github/workflows/dom-sentinel.yml
+on: push
+permissions:
+  security-events: write
+  contents: read
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security/dom-sentinel.sarif
+          category: dom-sentinel
+```
+
+or with the API: `gh api repos/OWNER/REPO/code-scanning/sarifs -f commit_sha=$(git rev-parse HEAD) -f ref=refs/heads/main -f sarif=$(gzip -c scan.sarif | base64 -w0)`. Findings belong to a page, not to a source file, so GitHub lists the alerts without a code preview.
 
 ## Development
 
@@ -231,7 +262,7 @@ Limits, so a pack can't slow down or hang a scan: 64 KB per pack file, 100 rules
 - [x] Open-redirect hints and postMessage live monitor *(2.3.0)*
 - [x] HTML report export *(2.3.0)*
 - [x] Custom rule packs (JSON)
-- [ ] SARIF export
+- [x] SARIF export
 - [ ] Firefox (MV3) support
 
 ## Contributing

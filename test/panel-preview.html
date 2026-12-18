@@ -115,7 +115,7 @@
       document.body.append(...doc.body.children);
       // Scripts parsed by DOMParser don't run, so load them in order here.
       const load = (src) => new Promise((ok) => { const s = document.createElement("script"); s.src = src; s.onload = ok; document.body.append(s); });
-      load("../ui/report.js").then(() => load("../ui/panel.js"));
+      load("../ui/report.js").then(() => load("../ui/sarif.js")).then(() => load("../ui/panel.js"));
     });
   </script>
 </body>
