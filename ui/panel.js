@@ -1127,6 +1127,12 @@ function exportReport(kind) {
       statusOf, isNew, labels: TRIAGE, dismissed: [...DISMISSED], diff: state.diff, version
     });
     download(`scan-${host}-${stamp}.html`, html, "text/html");
+  } else if (kind === "sarif") {
+    if (!globalThis.DomSentinelSarif) return setStatus("The SARIF builder didn't load. Reload the panel.", true);
+    let version = "";
+    try { version = chrome.runtime.getManifest().version; } catch (_) { /* not available */ }
+    const sarif = globalThis.DomSentinelSarif.buildSarif(r, { fingerprint, statusOf, isNew, diff: state.diff, version });
+    download(`scan-${host}-${stamp}.sarif`, JSON.stringify(sarif, null, 2), "application/sarif+json");
   } else {
     const d = state.diff;
     const withReviews = {
@@ -1161,6 +1167,7 @@ function wire() {
   $("exportMd").addEventListener("click", () => exportReport("md"));
   $("exportHtml").addEventListener("click", () => exportReport("html"));
   $("exportJson").addEventListener("click", () => exportReport("json"));
+  $("exportSarif").addEventListener("click", () => exportReport("sarif"));
 
   $("onlyInteresting").addEventListener("change", renderHidden);
   $("revealInteresting").addEventListener("click", () => reveal(true, true));
