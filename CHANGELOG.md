@@ -10,6 +10,10 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Changed
+
+- **Refreshed panel UI** (side panel, Firefox sidebar and DevTools panel): design tokens for both themes, a tab bar that wraps into a compact grid below 560px instead of cutting off tabs (Firefox DevTools, narrow side panels), severity chips and badges that meet WCAG AA contrast in light and dark, clearer finding cards with an expand indicator and a highlighted fix block, segmented review buttons, dashed empty states and a loading spinner, the extension version next to the wordmark, arrow-key navigation and `aria-selected` on tabs, visible focus rings, and motion that respects reduced-motion settings. No change to scanning or findings.
+
 ## [2.4.0] - 2026-12-19
 
 ### Added

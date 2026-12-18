@@ -731,7 +731,9 @@ function renderNetwork() {
   $("netBadge").textContent = all.length ? String(all.length) : "";
   if (!state.net.loaded) {
     $("netSummary").textContent = "";
-    list.replaceChildren(emptyState("Loading requests…", "Fetching the API calls captured for this tab."));
+    const loading = emptyState("Loading requests…", "Fetching the API calls captured for this tab.");
+    loading.classList.add("loading");
+    list.replaceChildren(loading);
     return;
   }
   $("netSummary").textContent = all.length ? `${all.length} request${all.length === 1 ? "" : "s"}${withIssues ? `, ${withIssues} with issues` : ""}` : "";
@@ -1218,7 +1220,12 @@ function exportReport(kind) {
 // ---------- tabs & wiring ----------
 
 function switchTab(name) {
-  for (const b of $("tabs").children) b.classList.toggle("active", b.dataset.tab === name);
+  for (const b of $("tabs").children) {
+    const on = b.dataset.tab === name;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
   for (const s of document.querySelectorAll(".tab")) s.classList.toggle("active", s.id === "tab-" + name);
   if (name === "console") refreshLogs();
   if (name === "network") refreshTraffic();
@@ -1229,6 +1236,18 @@ const activeTab = () => document.querySelector(".tab.active")?.id.slice(4);
 
 function wire() {
   $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) switchTab(b.dataset.tab); });
+  // Arrow keys / Home / End move between tabs (WAI-ARIA tabs pattern).
+  $("tabs").addEventListener("keydown", (e) => {
+    const tabs = [...$("tabs").querySelectorAll("button[data-tab]")];
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (next == null) return;
+    e.preventDefault();
+    const b = tabs[(next + tabs.length) % tabs.length];
+    b.focus();
+    switchTab(b.dataset.tab);
+  });
   $("scanBtn").addEventListener("click", () => busy($("scanBtn"), scan));
   $("activeToggle").addEventListener("change", () => chrome.storage.local.set({ activeChecks: $("activeToggle").checked }));
   $("search").addEventListener("input", renderFindings);
@@ -1343,6 +1362,7 @@ async function init() {
     document.documentElement.dataset.theme = chrome.devtools.panels.themeName === "dark" ? "dark" : "light";
   }
   $("mode").textContent = IS_DEVTOOLS ? "in DevTools" : "";
+  try { $("version").textContent = "v" + chrome.runtime.getManifest().version; } catch (_) { /* not available */ }
   if (!IS_DEVTOOLS) {
     try { state.windowId = (await chrome.windows.getCurrent()).id; } catch (_) { /* ignore */ }
   }
