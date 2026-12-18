@@ -186,9 +186,9 @@ GitHub Actions runs both on every push and pull request, and attaches an install
 - [x] Shadow DOM and same-origin iframe scanning *(2.2.0)*
 - [x] Finding reviews and scan comparison *(2.2.0)*
 - [x] Single-page app route tracking *(2.2.0)*
-- [ ] API traffic view (XHR / fetch headers and responses)
-- [ ] Open-redirect and postMessage live monitor
-- [x] HTML report export
+- [x] API traffic view (XHR / fetch headers and responses) *(2.3.0)*
+- [x] Open-redirect hints and postMessage live monitor *(2.3.0)*
+- [x] HTML report export *(2.3.0)*
 - [ ] Custom rule packs (JSON)
 - [ ] SARIF export
 - [ ] Firefox (MV3) support

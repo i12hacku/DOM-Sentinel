@@ -10,6 +10,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-19
+
 ### Added
 
 - **HTML report export** (**.html** next to **Export .md** on the Findings tab): one self-contained, printable document with the severity bar, changes since the last scan, open findings grouped by severity and category (with review and "New" labels), dismissed and fixed findings, and a recon appendix. Every page-derived string is HTML-escaped and a Content-Security-Policy blocks scripts, so a scanned page can't inject code into the report. Use **Print → Save as PDF** for a PDF.
@@ -90,7 +92,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 - Gemini AI is now optional. The model is picked automatically from those your key can use.
 - Replaced the popup with a side panel, so results stay visible while you browse.
 
-[Unreleased]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.0.0...v2.0.1
