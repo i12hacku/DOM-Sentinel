@@ -61,7 +61,7 @@ The scanner is **fully local and deterministic**. AI is an optional extra: it ca
 - **JavaScript runner** with ready-made snippets (network requests, forms, storage dump, live DOM-sink monitor, `postMessage` listeners…). Inside the DevTools panel it can still run code on pages whose CSP blocks `eval`.
 - **Element inspector & editor:** point-and-click picker; read, edit, enable or unhide elements to check what the server re-validates.
 - **Recon view:** response headers, cookie flags, detected libraries, endpoints pulled from JS, scripts, storage and custom globals.
-- **Export** reports as Markdown or JSON.
+- **Export** reports as Markdown, JSON or a self-contained **HTML report** (escaped, script-free, print-ready: use *Print → Save as PDF* for a PDF).
 
 ### 🤖 Optional AI assistant
 - Explains and prioritises findings, with attack scenarios, likely false positives, DevTools verification steps and fixes.
@@ -188,7 +188,7 @@ GitHub Actions runs both on every push and pull request, and attaches an install
 - [x] Single-page app route tracking *(2.2.0)*
 - [ ] API traffic view (XHR / fetch headers and responses)
 - [ ] Open-redirect and postMessage live monitor
-- [ ] HTML report export
+- [x] HTML report export
 - [ ] Custom rule packs (JSON)
 - [ ] SARIF export
 - [ ] Firefox (MV3) support

@@ -10,6 +10,9 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+- **HTML report export** (**.html** next to **Export .md** on the Findings tab): one self-contained, printable document with the severity bar, changes since the last scan, open findings grouped by severity and category (with review and "New" labels), dismissed and fixed findings, and a recon appendix. Every page-derived string is HTML-escaped and a Content-Security-Policy blocks scripts, so a scanned page can't inject code into the report. Use **Print → Save as PDF** for a PDF.
+
 ## [2.2.0] - 2026-11-07
 
 ### Added

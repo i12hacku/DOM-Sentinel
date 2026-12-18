@@ -39,6 +39,7 @@
     const noop = () => {};
     window.chrome = {
       runtime: {
+        getManifest: () => ({ version: "2.2.0" }),
         // SCAN returns the sample report for the current (possibly changed) address.
         sendMessage: async (m) => m.type === "SCAN" ? { ok: true, data: (window.__lastReport = { ...sample, url: window.__tabUrl || sample.url, scannedAt: new Date().toISOString() }) } : m.type === "GET_REPORT" ? { ok: true, data: window.__lastReport || sample } : m.type === "READ_CONSOLE" ? { ok: true, data: { hook: true, logs: [{ ts: Date.now(), level: "error", text: "TypeError: x is undefined" }, { ts: Date.now(), level: "csp-violation", text: "'script-src' blocked https://evil.test/x.js" }] } } : { ok: true, data: {} },
         // Call window.__emit({ type: "DTA_URL", tabId: 1, url }) to simulate a route change.
@@ -81,9 +82,9 @@
     fetch("../ui/panel.html").then((r) => r.text()).then((html) => {
       const doc = new DOMParser().parseFromString(html, "text/html");
       document.body.append(...doc.body.children);
-      const s = document.createElement("script");
-      s.src = "../ui/panel.js";
-      document.body.append(s);
+      // Scripts parsed by DOMParser don't run, so load them in order here.
+      const load = (src) => new Promise((ok) => { const s = document.createElement("script"); s.src = src; s.onload = ok; document.body.append(s); });
+      load("../ui/report.js").then(() => load("../ui/panel.js"));
     });
   </script>
 </body>
