@@ -10,6 +10,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-19
+
 ### Added
 
 - **Firefox (MV3) support** as a separate build: `npm run build:firefox` writes `dist/firefox/` with a manifest generated from `manifest.json` (event-page background, sidebar instead of side panel, Firefox 128+). The toolbar button toggles the sidebar. See README for install steps and Firefox limitations. The Chrome manifest and its permissions are unchanged.
@@ -99,7 +101,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 - Gemini AI is now optional. The model is picked automatically from those your key can use.
 - Replaced the popup with a side panel, so results stay visible while you browse.
 
-[Unreleased]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.0.1...v2.1.0

@@ -294,9 +294,9 @@ Limits, so a pack can't slow down or hang a scan: 64 KB per pack file, 100 rules
 - [x] API traffic view (XHR / fetch headers and responses) *(2.3.0)*
 - [x] Open-redirect hints and postMessage live monitor *(2.3.0)*
 - [x] HTML report export *(2.3.0)*
-- [x] Custom rule packs (JSON)
-- [x] SARIF export
-- [x] Firefox (MV3) support
+- [x] Custom rule packs (JSON) *(2.4.0)*
+- [x] SARIF export *(2.4.0)*
+- [x] Firefox (MV3) support *(2.4.0)*
 
 ## Contributing
 
