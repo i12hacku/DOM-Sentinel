@@ -10,6 +10,11 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- **Firefox (MV3) support** as a separate build: `npm run build:firefox` writes `dist/firefox/` with a manifest generated from `manifest.json` (event-page background, sidebar instead of side panel, Firefox 128+). The toolbar button toggles the sidebar. See README for install steps and Firefox limitations. The Chrome manifest and its permissions are unchanged.
+- `npm run check` validates the generated Firefox manifest; CI builds, lints (`web-ext lint`) and attaches `dom-sentinel-firefox-<version>.zip`.
+
 ## [2.3.0] - 2026-12-19
 
 ### Added

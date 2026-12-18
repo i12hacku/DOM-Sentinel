@@ -1068,7 +1068,7 @@ async function saveSettings() {
   const keys = $("aiKeys").value.split(/[\s,]+/).map((k) => k.trim()).filter((k) => k.length > 20);
   await chrome.storage.local.set({ aiKeys: keys, aiModel: $("aiModel").value.trim() || "auto" });
   await chrome.storage.local.remove("geminiApiKeys");
-  await chrome.storage.session.remove("modelCache").catch(() => {});
+  await chrome.storage.session?.remove("modelCache").catch(() => {}); // not exposed to Firefox DevTools pages
   $("settingsStatus").textContent = `Saved ${keys.length} key(s) locally.`;
 }
 
