@@ -243,17 +243,67 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   Promise.resolve()
     .then(() => handler(msg, sender))
     .then((data) => sendResponse({ ok: true, data }))
-    .catch((e) => sendResponse({ ok: false, error: friendlyError(e) }));
+    .catch((e) => {
+      console.warn(`DOM Sentinel: ${msg.type} failed on tab ${msg.tabId}:`, e);
+      sendResponse({ ok: false, ...friendlyError(e) });
+    });
   return true;
 });
 
+const NO_HOST_ACCESS = "NO_HOST_ACCESS";
+
+// Turns a scripting error into a message (and optional code the panel acts on).
+// Chrome uses "Cannot access ..." both for internal pages and for normal sites the
+// user has withheld site access on (Site access: "On click" / "On specific sites"),
+// so those cases must be told apart, not all reported as browser-internal pages.
 function friendlyError(e) {
   const m = e?.message || String(e);
-  if (/Cannot access|cannot be scripted|chrome:\/\/|edge:\/\/|chrome-extension:\/\/|The extensions gallery/i.test(m)) {
-    return "This page cannot be scanned (browser-internal page or Web Store). Open a normal http(s) site.";
+  if (e?.code === NO_HOST_ACCESS) return { error: m, code: NO_HOST_ACCESS };
+  // Match on the first line only: page-agent errors carry a stack full of our own
+  // chrome-extension:// URLs, which must not be read as "browser-internal page".
+  const head = m.split("\n")[0];
+  if (/^(\w*Error: )?(Cannot access|.*cannot be scripted|The extensions gallery)/i.test(head) === false) {
+    return /No tab with id|Frame with ID 0 was removed/i.test(head)
+      ? { error: "The tab was closed or navigated. Try again." }
+      : { error: m };
   }
-  if (/No tab with id|Frame with ID 0 was removed/i.test(m)) return "The tab was closed or navigated. Try again.";
-  return m;
+  if (/ExtensionsSettings policy|blocked by (an )?administrator/i.test(m)) {
+    return { error: "Your browser's administrator policy blocks extensions on this site, so it cannot be scanned." };
+  }
+  if (/chrome-error:\/\//i.test(m)) return { error: "The tab is showing a browser error page. Reload the site and try again." };
+  if (/Cannot access contents of (url "(https?|file):|the page)|must request permission to access/i.test(m)) {
+    return { error: noAccessMessage(), code: NO_HOST_ACCESS };
+  }
+  if (/Cannot access|cannot be scripted|The extensions gallery/i.test(head)) {
+    // Keep Chrome's own wording: this branch is a catch-all, and the raw text is
+    // the only way to tell a real internal page from an error we don't know yet.
+    return { error: `This page cannot be scanned (browser-internal page or Web Store). Open a normal http(s) site. [Chrome: ${head}]` };
+  }
+  return { error: m };
+}
+
+function noAccessMessage(url = "") {
+  if (url.startsWith("file:")) {
+    return "DOM Sentinel can't read local files yet. Open the extension's Details page and turn on \"Allow access to file URLs\".";
+  }
+  return "DOM Sentinel doesn't have access to this site (Site access is set to \"On click\" or \"On specific sites\").";
+}
+
+function accessError(url) {
+  const err = new Error(noAccessMessage(url));
+  err.code = NO_HOST_ACCESS;
+  return err;
+}
+
+// True when the user has withheld this extension's access to the tab's site.
+async function hostAccessDenied(url) {
+  try {
+    if (url.startsWith("file:")) return chrome.extension?.isAllowedFileSchemeAccess ? !(await chrome.extension.isAllowedFileSchemeAccess()) : false;
+    if (!chrome.permissions?.contains) return false;
+    return !(await chrome.permissions.contains({ origins: [new URL(url).origin + "/*"] }));
+  } catch (_) {
+    return false;
+  }
 }
 
 // ---------- page helpers ----------
@@ -438,6 +488,7 @@ async function scanTab(tabId, options) {
     tab = await chrome.tabs.get(tabId);
   }
   if (!/^https?:|^file:/.test(tab.url || "")) throw new Error("This page cannot be scanned (browser-internal page). Open a normal http(s) site.");
+  if (await hostAccessDenied(tab.url)) throw accessError(tab.url);
 
   const page = await agent(tabId, "collect", []);
   const main = (await inMain(tabId, collectMainWorld).catch(() => null)) || { libraries: [], globals: [], logs: [], frameworkData: [] };

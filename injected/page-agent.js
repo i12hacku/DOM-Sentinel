@@ -30,7 +30,15 @@
   // "host-selector >>> inner-selector" (any depth). querySelectorDeep() resolves them.
 
   const MAX_ROOTS = 300;
-  const shadowOf = (el) => el.shadowRoot || globalThis.chrome?.dom?.openOrClosedShadowRoot?.(el) || null;
+  // chrome.dom.openOrClosedShadowRoot() throws on anything that isn't an HTMLElement
+  // of this window (SVG/MathML elements, elements inside same-origin iframes), and
+  // one throw used to abort the whole scan. Only HTML elements can host shadow roots.
+  const HTML_NS = "http://www.w3.org/1999/xhtml";
+  const shadowOf = (el) => {
+    if (el.shadowRoot) return el.shadowRoot;
+    if (el.namespaceURI !== HTML_NS) return null;
+    try { return globalThis.chrome?.dom?.openOrClosedShadowRoot?.(el) || null; } catch (_) { return null; }
+  };
   const frameDoc = (el) => {
     if (el.localName !== "iframe" && el.localName !== "frame") return null;
     try { return el.contentDocument && el.contentDocument.documentElement ? el.contentDocument : null; } catch (_) { return null; }

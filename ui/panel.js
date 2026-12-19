@@ -40,8 +40,32 @@ async function send(type, extra = {}) {
   if (state.tabId == null) throw new Error("No target tab.");
   const res = await chrome.runtime.sendMessage({ type, tabId: state.tabId, ...extra });
   if (!res) throw new Error("No response from the background worker — reload the extension.");
-  if (!res.ok) throw new Error(res.error);
+  if (!res.ok) {
+    const err = new Error(res.error);
+    if (res.code) err.code = res.code;
+    throw err;
+  }
   return res.data;
+}
+
+// The user has withheld site access (or file access) from the extension.
+// Offer to grant it for this site; permissions.request needs the button click.
+function showAccessError(e) {
+  const url = state.url || "";
+  const origin = originOf(url);
+  if (!url.startsWith("file:") && origin && chrome.permissions?.request) {
+    setStatus(e.message, true, {
+      label: "Allow access to this site",
+      fn: async () => {
+        let granted = false;
+        try { granted = await chrome.permissions.request({ origins: [origin + "/*"] }); } catch (err) { setStatus(err.message, true); return; }
+        if (!granted) return setStatus("Access was not granted. Enable it from the extensions menu (puzzle icon → DOM Sentinel → \"Can read and change site data\").", true);
+        busy($("scanBtn"), scan);
+      }
+    });
+  } else {
+    setStatus(e.message + " Use the extensions menu (puzzle icon → DOM Sentinel) or the extension's Details page to allow it.", true);
+  }
 }
 
 function setStatus(msg, isError = false, action) {
@@ -53,7 +77,10 @@ function setStatus(msg, isError = false, action) {
 
 async function busy(btn, fn) {
   btn.disabled = true;
-  try { return await fn(); } catch (e) { setStatus(e.message, true); return undefined; } finally { btn.disabled = false; }
+  try { return await fn(); } catch (e) {
+    if (e.code === "NO_HOST_ACCESS") showAccessError(e); else setStatus(e.message, true);
+    return undefined;
+  } finally { btn.disabled = false; }
 }
 
 function devtoolsEval(expr) {
