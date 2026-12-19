@@ -10,6 +10,14 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-19
+
+### Fixed
+
+- **Scans failing on some sites in Microsoft Edge** with "This page cannot be scanned (browser-internal page or Web Store)". `chrome.dom.openOrClosedShadowRoot()` throws on elements it does not accept (for example SVG elements), and one throw aborted the whole scan. Non-HTML elements are now skipped and a rejected element no longer stops the scan.
+- **Misleading scan errors**: any error whose stack trace contained `chrome-extension://` was reported as a browser-internal page. Errors are now matched on their first line only, and each cause gets its own message: no site access (with an **Allow access to this site** button in the side panel), a browser error page, an administrator policy block, local files without "Allow access to file URLs", and real internal pages (which now include Chrome's own wording).
+- Before scanning, the extension checks it has access to the tab's site, so a site whose Site access is set to "On click" or "On specific sites" gets a clear message instead of a scripting error.
+
 ## [2.4.0] - 2026-12-19
 
 ### Added
@@ -105,7 +113,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 - Gemini AI is now optional. The model is picked automatically from those your key can use.
 - Replaced the popup with a side panel, so results stay visible while you browse.
 
-[Unreleased]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.4.1...HEAD
+[2.4.1]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.1.0...v2.2.0
