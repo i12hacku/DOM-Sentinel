@@ -4,7 +4,13 @@ Thanks for helping out! Bug reports, new detection rules, ideas and pull request
 
 ## Getting started
 
-1. Fork the repo and create a branch from `main`, for example `feature/graphql-hints` or `fix/cookie-flags`.
+1. Fork the repo and create a branch from an up-to-date `main`. Never commit to `main` directly. Name it by the kind of change:
+   - `feature/<name>`: new functionality, for example `feature/graphql-hints`
+   - `fix/<name>`: bug fixes, for example `fix/cookie-flags`
+   - `hotfix/<name>`: urgent fixes for a published release
+   - `docs/<name>`: documentation only
+   - `refactor/<name>`: code changes that don't change behaviour
+   - `release/vX.Y.Z`: release preparation (maintainers only)
 2. Install [Node.js](https://nodejs.org/) 22 or newer. There is nothing else to install: the extension has no dependencies and Chrome needs no build step.
 3. Load the extension:
    - **Chrome, Edge, Brave:** open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select the repo folder. After a change, click the extension's reload button and reload the tab you're testing.
@@ -27,7 +33,7 @@ Thanks for helping out! Bug reports, new detection rules, ideas and pull request
    - Firefox as well, if you touched `background.js`, `devtools/` or anything that calls a browser API
 
    For layout work, `test/panel-preview.html` renders the panel with a stubbed `chrome` API and a fake report.
-6. Open a pull request that describes what changed and why, and how you tested it. Add screenshots for UI changes.
+6. Open a pull request that describes what changed and why, which files or modules it touches, and how you tested it. Add screenshots for UI changes. Keep unrelated changes out of it. A pull request is merged only after CI has passed on it.
 
 ## Ground rules
 
@@ -39,7 +45,7 @@ Thanks for helping out! Bug reports, new detection rules, ideas and pull request
 - **Treat page data as hostile.** Render it with `textContent` (never `innerHTML`) in the UI, and escape it in the HTML report.
 - **Keep rules pure.** Detection logic in `lib/rules.js` takes plain data and returns findings, so it can be unit-tested without a browser. Every finding needs a severity, a clear title, evidence and a recommendation.
 - **Match the existing style:** 2-space indentation, double quotes, semicolons, and modern JavaScript (ES modules in the background script, classic scripts in the UI).
-- **For a user-visible change,** add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md), and update the README if it changes how something is used.
+- **For a user-visible change,** add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md), in the right category (Added, Changed, Deprecated, Removed, Fixed or Security), and update the README if it changes how something is used. **Don't change the version** in `manifest.json` or `package.json` in a feature or fix pull request: versions change only when a release is prepared (see below).
 
 ## Reporting bugs and false positives
 
@@ -49,17 +55,39 @@ If you find a security problem in DOM Sentinel itself, please contact the mainta
 
 ## Releasing (maintainers)
 
-DOM Sentinel follows [Semantic Versioning](https://semver.org/): new features are a MINOR release, bug fixes a PATCH release, and removed features or changed permissions a MAJOR release.
+DOM Sentinel follows [Semantic Versioning 2.0.0](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Merging a pull request doesn't make a release: changes collect under `[Unreleased]` until a maintainer decides to release them.
 
-1. Update `version` in both `manifest.json` and `package.json`. `npm run check` fails if they differ.
-2. In `CHANGELOG.md`, add a dated `## [x.y.z] - YYYY-MM-DD` heading under `[Unreleased]` and update the compare links at the bottom.
-3. Mark finished items in the README roadmap with the version.
-4. Run `npm run build:firefox && npm run verify`, commit as `chore(release): vx.y.z`, then tag and push:
+### Choosing the version
+
+Look at everything under `[Unreleased]` since the last tag, and use the highest bump any change needs:
+
+| Bump | When | Examples |
+|---|---|---|
+| **MAJOR** | Something stops working the same way for existing users | a removed feature, a new or changed permission or host pattern, a changed stored-data or export format |
+| **MINOR** | New functionality that keeps everything else working the same way | a new export format, a new tab, new detection rules |
+| **PATCH** | Fixes only | a bug fix, a false-positive fix, a performance fix |
+
+Pre-releases use SemVer identifiers (`2.6.0-beta.1`, `2.6.0-rc.1`) and are published as GitHub pre-releases, never as Latest. Never reuse, skip or lower a version number. Never move or delete a published tag.
+
+### Steps
+
+1. Branch `release/vX.Y.Z` from an up-to-date `main`.
+2. Set `version` in both `manifest.json` and `package.json`. `npm run check` fails if they differ.
+3. In `CHANGELOG.md`, move the `[Unreleased]` entries under a new `## [X.Y.Z] - YYYY-MM-DD` heading (the release date), leave an empty `## [Unreleased]` above it, and update the compare links at the bottom. Don't rewrite older entries.
+4. Mark finished items in the README roadmap with the version.
+5. Run `npm run build:firefox && npm run verify`, commit as `chore(release): vX.Y.Z`, and open a pull request. Merge it only after CI passes.
+6. Tag the merge commit on `main` with an annotated tag and push the tag:
    ```bash
-   git tag -a vx.y.z -m "DOM Sentinel vx.y.z"
-   git push origin main vx.y.z
+   git switch main && git pull
+   git tag -a vX.Y.Z -m "DOM Sentinel vX.Y.Z"
+   git push origin vX.Y.Z
    ```
-   GitHub Actions attaches `dom-sentinel-x.y.z.zip` (Chrome) and `dom-sentinel-firefox-x.y.z.zip` to the CI run.
+7. Download the zips that CI built for that commit. Don't build release zips by hand: CI builds on Linux with LF line endings, from exactly the tagged commit.
+   ```bash
+   gh run list --branch main --limit 1          # the run for the merge commit; it must have passed
+   gh run download <run-id> -D release-zips
+   ```
+8. Publish the GitHub release from the tag, with `dom-sentinel-X.Y.Z.zip` (Chrome, Edge, Brave) and `dom-sentinel-firefox-X.Y.Z.zip` attached, and notes taken from the changelog entry. Mark it as Latest only when it's the newest stable version.
 
 ## License
 
