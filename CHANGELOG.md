@@ -10,6 +10,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-19
+
+### Added
+
+- **PDF export** (**.pdf** next to **.html** on the Findings tab): opens the HTML report in a new extension tab and shows the print dialog. Choose **Save as PDF** as the destination; the suggested file name matches the other exports (`scan-<host>-<time>.pdf`). The report is passed through `storage.session` (memory only) under a one-time key that the print page deletes once read. The page re-strips any script, inline handler or `javascript:` URL before showing the report. No new permissions; works in Chrome, Edge and Firefox.
+
 ## [2.4.1] - 2026-12-19
 
 ### Fixed
@@ -113,7 +119,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 - Gemini AI is now optional. The model is picked automatically from those your key can use.
 - Replaced the popup with a side panel, so results stay visible while you browse.
 
-[Unreleased]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.4.1...HEAD
+[Unreleased]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.4.1...v2.5.0
 [2.4.1]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/i12hacku/DOM-Sentinel/compare/v2.2.0...v2.3.0
