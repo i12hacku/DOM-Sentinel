@@ -92,7 +92,7 @@ It runs in two places:
 - **JavaScript runner** with ready-made snippets (network requests, forms, storage dump, live DOM-sink monitor, `postMessage` listeners…). Inside the DevTools panel it can still run code on pages whose CSP blocks `eval`.
 - **Element inspector & editor:** point-and-click picker; read, edit, enable or unhide elements to check what the server re-validates.
 - **Recon view:** response headers, cookie flags, detected libraries, endpoints pulled from JS, scripts, storage and custom globals.
-- **Export** reports as Markdown, JSON, a self-contained **HTML report** (escaped, script-free, print-ready: use *Print → Save as PDF* for a PDF) or **SARIF 2.1.0** for code scanning tools such as GitHub (see [SARIF export](#sarif-export-and-github-code-scanning)).
+- **Export** reports as Markdown, JSON, a self-contained **HTML report** (escaped, script-free, print-ready), a **PDF** of that report or **SARIF 2.1.0** for code scanning tools such as GitHub (see [SARIF export](#sarif-export-and-github-code-scanning)).
 
 ### 🤖 Optional AI assistant
 - Explains and prioritises findings, with attack scenarios, likely false positives, DevTools verification steps and fixes.
@@ -163,7 +163,8 @@ The Findings tab exports the current scan in four formats:
 | Format | Best for |
 | --- | --- |
 | **Markdown** (`.md`) | Pasting into tickets, pull requests and reports |
-| **HTML** (`.html`) | A self-contained, printable report. Page data is escaped and scripts are blocked; use *Print → Save as PDF* for a PDF |
+| **HTML** (`.html`) | A self-contained, printable report. Page data is escaped and scripts are blocked |
+| **PDF** (`.pdf`) | The HTML report, opened in a new tab with the print dialog. Choose **Save as PDF** as the destination; the file name is filled in. Works in Chrome, Edge and Firefox with no extra permissions |
 | **JSON** (`.json`) | Scripting and archiving, with full finding details |
 | **SARIF 2.1.0** (`.sarif`) | Code scanning tools such as GitHub (see below) |
 
@@ -325,7 +326,7 @@ The background script runs as a service worker in Chromium and as an event page 
 | `lib/compat.js` | Feature-detected Chrome/Firefox shims (webRequest options, side panel vs sidebar) |
 | `injected/page-agent.js` | On-demand DOM scanner, hidden-element engine, picker and editor |
 | `injected/console-hook.js` | Captures console output, errors and CSP violations from page start |
-| `ui/` | Shared UI for the side panel and the DevTools panel, plus the HTML report and SARIF builders |
+| `ui/` | Shared UI for the side panel and the DevTools panel, plus the HTML report and SARIF builders and the PDF print page (`print.html`) |
 | `devtools/` | Registers the DevTools panel and the Elements sidebar |
 | `test/` | Insecure demo page and a UI preview harness |
 | `test/unit/` | Unit tests (`npm test`) |
@@ -343,6 +344,7 @@ The background script runs as a service worker in Chromium and as an event page 
 - [x] API traffic view (XHR / fetch headers and responses) *(2.3.0)*
 - [x] Open-redirect hints and postMessage live monitor *(2.3.0)*
 - [x] HTML report export *(2.3.0)*
+- [x] PDF export *(2.5.0)*
 - [x] Custom rule packs (JSON) *(2.4.0)*
 - [x] SARIF export *(2.4.0)*
 - [x] Firefox (MV3) support *(2.4.0)*

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DOM Sentinel report</title>
+  <style>
+    .ds-print-bar { position: sticky; top: 0; z-index: 10; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 10px 16px; background: #111827; color: #f9fafb; font: 14px/1.4 system-ui, sans-serif; }
+    .ds-print-bar button { font: 600 13px system-ui, sans-serif; padding: 6px 14px; border-radius: 6px; border: 1px solid #6366f1; background: #6366f1; color: #fff; cursor: pointer; }
+    .ds-print-bar button.ghost { background: transparent; color: #f9fafb; border-color: #4b5563; }
+    .ds-print-bar button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+    .ds-print-error { max-width: 640px; margin: 48px auto; font: 15px/1.5 system-ui, sans-serif; color: #b91c1c; }
+    @media print { .ds-print-bar { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="ds-print-bar" role="toolbar" aria-label="PDF export">
+    <span>In the print dialog, choose <strong>Save as PDF</strong> as the destination.</span>
+    <button id="dsPrint" type="button">Save as PDF…</button>
+    <button id="dsClose" type="button" class="ghost">Close</button>
+  </div>
+  <div id="dsReport"></div>
+  <script src="print.js"></script>
+</body>
+</html>

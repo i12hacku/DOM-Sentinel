@@ -1219,14 +1219,15 @@ function exportReport(kind) {
   const host = new URL(r.url).hostname.replace(/[^a-z0-9.-]/gi, "_");
   const stamp = r.scannedAt.slice(0, 19).replace(/[:T]/g, "-");
   if (kind === "md") download(`scan-${host}-${stamp}.md`, toMarkdown(r), "text/markdown");
-  else if (kind === "html") {
+  else if (kind === "html" || kind === "pdf") {
     if (!globalThis.DomSentinelReport) return setStatus("The HTML report builder didn't load. Reload the panel.", true);
     let version = "";
     try { version = chrome.runtime.getManifest().version; } catch (_) { /* not available */ }
     const html = globalThis.DomSentinelReport.buildHtmlReport(r, {
       statusOf, isNew, labels: TRIAGE, dismissed: [...DISMISSED], diff: state.diff, version
     });
-    download(`scan-${host}-${stamp}.html`, html, "text/html");
+    if (kind === "html") download(`scan-${host}-${stamp}.html`, html, "text/html");
+    else return openPdfExport(html, `scan-${host}-${stamp}`);
   } else if (kind === "sarif") {
     if (!globalThis.DomSentinelSarif) return setStatus("The SARIF builder didn't load. Reload the panel.", true);
     let version = "";
@@ -1241,6 +1242,24 @@ function exportReport(kind) {
       changes: d && !d.first ? { comparedWith: d.baselineAt, new: d.newFps.size, fixed: d.fixed, unchanged: d.unchanged } : null
     };
     download(`scan-${host}-${stamp}.json`, JSON.stringify(withReviews, null, 2), "application/json");
+  }
+}
+
+// PDF export: hand the HTML report to ui/print.html in a new tab, which opens the
+// print dialog ("Save as PDF"). storage.session keeps it in memory only, under a
+// one-time key the print page deletes as soon as it reads it. The file name
+// (without .pdf) becomes the page title, which browsers suggest as the PDF name.
+async function openPdfExport(html, filename) {
+  const key = `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  try {
+    await chrome.storage.session.set({ [key]: { html, filename } });
+    const url = chrome.runtime.getURL(`ui/print.html#${key}`);
+    if (chrome.tabs?.create) await chrome.tabs.create({ url });
+    else if (!window.open(url, "_blank")) throw new Error("the browser blocked the new tab");
+    setStatus("Opened the report for printing. Choose \"Save as PDF\" in the print dialog.");
+  } catch (e) {
+    chrome.storage.session?.remove(key).catch(() => {});
+    setStatus(`Couldn't open the PDF export: ${e?.message || e}. Export .html and print it instead.`, true);
   }
 }
 
@@ -1285,6 +1304,7 @@ function wire() {
   $("packFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; importPack(f).catch((err) => showPackErrors("Could not import the rule pack.", [err.message])); });
   $("exportMd").addEventListener("click", () => exportReport("md"));
   $("exportHtml").addEventListener("click", () => exportReport("html"));
+  $("exportPdf").addEventListener("click", () => exportReport("pdf"));
   $("exportJson").addEventListener("click", () => exportReport("json"));
   $("exportSarif").addEventListener("click", () => exportReport("sarif"));
 
