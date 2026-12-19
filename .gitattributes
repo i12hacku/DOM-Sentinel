@@ -1,0 +1,13 @@
+# Store text files with LF line endings in the repo and in every checkout, so
+# builds are the same on Windows, macOS and Linux (CI builds on Linux).
+* text=auto eol=lf
+
+# Binary files: never convert.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.jfif binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.pdf binary
